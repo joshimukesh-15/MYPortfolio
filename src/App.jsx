@@ -714,8 +714,8 @@ const PROJECTS = [
     summary:
       'Full-stack SaaS platform managing inventory lifecycles, sales and purchase orders, shipments, and invoicing. A strict three-tier backend (API routers, domain services, PostgreSQL data access) paired with a responsive React and Tailwind dashboard.',
     tech: ['Python', 'FastAPI', 'PostgreSQL', 'React.js', 'WebSockets'],
-    link: GITHUB_URL,
-    linkLabel: 'View profile',
+    link: 'https://github.com/joshimukesh-15/FlowStock',
+    linkLabel: 'View code',
   },
 ];
 
