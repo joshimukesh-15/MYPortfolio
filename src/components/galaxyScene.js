@@ -292,9 +292,8 @@ const RIBBON_FRAGMENT_SHADER = `
   void main() {
     float edge = 1.0 - smoothstep(0.45, 1.0, abs(vSide));
     float g = clamp(vG, 0.0, 1.0);
-    vec3 baseCol = hueRotate(uColor, vArm * uHue * 6.28318);
     vec3 pulseCol = hueRotate(uPulseColor, vArm * uHue * 6.28318);
-    vec3 col = mix(baseCol, pulseCol, g);
+    vec3 col = mix(uColor, pulseCol, g);
     gl_FragColor = vec4(col, (uAlpha + uPulseAlpha * vG) * edge);
   }
 `;
@@ -339,10 +338,12 @@ export function initGalaxyScene(container, { tiles = [], onHover, onTooltipMove 
   const thetaBirth = 0.08 * thetaMax;
   const thetaExit = (Math.hypot(width, height) / 2 + 120) / b;
 
-  // Theme color detection
+  // Theme color detection:
+  // In light mode, uHue = 0.0: lines and pulses are pure monochrome graphite/ink (no rainbow).
+  // In dark mode, uHue = 0.40: pulses rotate into vivid electric cyan, blue, violet accents.
   const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-  const baseLineColor = isDark ? new Color(0.74, 0.52, 0.98) : new Color(0.18, 0.45, 0.94);
-  const pulseAccentColor = isDark ? new Color(0.22, 0.74, 0.97) : new Color(0.145, 0.388, 0.922);
+  const baseLineColor = isDark ? new Color('#2c2e3b') : new Color('#1c1c22');
+  const pulseAccentColor = isDark ? new Color('#2d81ff') : new Color('#101014');
 
   // 3. Ribbon ShaderMaterial
   const ribbonMaterial = new ShaderMaterial({
@@ -351,15 +352,15 @@ export function initGalaxyScene(container, { tiles = [], onHover, onTooltipMove 
     uniforms: {
       uTime: { value: 0 },
       uSpeed: { value: 0.22 },
-      uWidth: { value: 0.05 },
+      uWidth: { value: 0.045 },
       uCount: { value: 3.0 },
-      uBaseW: { value: 1.7 },
-      uPulseW: { value: 5.0 },
+      uBaseW: { value: 1.4 },
+      uPulseW: { value: 3.8 },
       uColor: { value: baseLineColor },
-      uAlpha: { value: isDark ? 0.4 : 0.5 },
+      uAlpha: { value: isDark ? 0.38 : 0.28 },
       uPulseColor: { value: pulseAccentColor },
-      uPulseAlpha: { value: isDark ? 1 : 0.95 },
-      uHue: { value: 0.9 },
+      uPulseAlpha: { value: isDark ? 0.95 : 0.45 },
+      uHue: { value: isDark ? 0.40 : 0.0 },
     },
     transparent: true,
     side: DoubleSide,
@@ -428,9 +429,9 @@ export function initGalaxyScene(container, { tiles = [], onHover, onTooltipMove 
   const tickGeom = new BufferGeometry();
   tickGeom.setAttribute('position', new Float32BufferAttribute(tickPositions, 3));
   const tickMat = new LineBasicMaterial({
-    color: isDark ? 0xffffff : 0x121214,
+    color: isDark ? 0xf2f1ee : 0x101014,
     transparent: true,
-    opacity: 0.2,
+    opacity: isDark ? 0.22 : 0.16,
   });
   const tickLines = new LineSegments(tickGeom, tickMat);
   galaxyGroup.add(tickLines);
@@ -448,9 +449,11 @@ export function initGalaxyScene(container, { tiles = [], onHover, onTooltipMove 
     }
     const circleGeom = new BufferGeometry().setFromPoints(circlePoints);
     const circleMat = new LineDashedMaterial({
-      color: isDark ? 0xffffff : 0x121214,
+      color: isDark ? 0xf2f1ee : 0x101014,
       transparent: true,
-      opacity: idx === 1 || idx === 2 ? 0.12 : 0.07,
+      opacity: isDark
+        ? (idx === 1 || idx === 2 ? 0.14 : 0.08)
+        : (idx === 1 || idx === 2 ? 0.10 : 0.06),
       dashSize: 6,
       gapSize: 6,
     });
@@ -581,10 +584,21 @@ export function initGalaxyScene(container, { tiles = [], onHover, onTooltipMove 
 
   const observer = new MutationObserver(() => {
     const dark = document.documentElement.getAttribute('data-theme') === 'dark';
-    ribbonMaterial.uniforms.uColor.value.set(dark ? 0xbd85fa : 0x2e73f0);
-    ribbonMaterial.uniforms.uAlpha.value = dark ? 0.4 : 0.5;
-    ribbonMaterial.uniforms.uPulseColor.value.set(dark ? 0x38bdf8 : 0x2563eb);
-    tickMat.color.set(dark ? 0xffffff : 0x121214);
+    ribbonMaterial.uniforms.uColor.value.set(dark ? 0x2c2e3b : 0x1c1c22);
+    ribbonMaterial.uniforms.uAlpha.value = dark ? 0.38 : 0.28;
+    ribbonMaterial.uniforms.uPulseColor.value.set(dark ? 0x2d81ff : 0x101014);
+    ribbonMaterial.uniforms.uPulseAlpha.value = dark ? 0.95 : 0.45;
+    ribbonMaterial.uniforms.uHue.value = dark ? 0.40 : 0.0;
+    tickMat.color.set(dark ? 0xf2f1ee : 0x101014);
+    tickMat.opacity = dark ? 0.22 : 0.16;
+    ringsGroup.children.forEach((child, idx) => {
+      if (child.material) {
+        child.material.color.set(dark ? 0xf2f1ee : 0x101014);
+        child.material.opacity = dark
+          ? (idx === 1 || idx === 2 ? 0.14 : 0.08)
+          : (idx === 1 || idx === 2 ? 0.10 : 0.06);
+      }
+    });
   });
   observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
