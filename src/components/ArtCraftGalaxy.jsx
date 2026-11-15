@@ -45,11 +45,11 @@ export const GALAXY_TILES = [
     shadowColor: 'rgba(168, 85, 247, 0.45)',
   },
   {
-    id: 'glint',
-    name: 'Glint',
-    subtitle: 'Continuous CRAG Platform',
-    colors: ['#e11d48', '#fb7185'],
-    shadowColor: 'rgba(251, 113, 133, 0.45)',
+    id: 'smartats',
+    name: 'SmartATS',
+    subtitle: 'AI Resume Screening',
+    colors: ['#0d9488', '#14b8a6'],
+    shadowColor: 'rgba(20, 184, 166, 0.45)',
   },
   {
     id: 'flowstock',

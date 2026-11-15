@@ -126,38 +126,48 @@ function drawTileIcon(ctx, id) {
       ctx.stroke();
       break;
     }
-    case 'glint':
-    case 'imperium': {
-      ctx.lineWidth = 4;
+    case 'smartats': {
+      // Resume document with candidate matching badge
+      ctx.lineWidth = 4.5;
+      // Document frame (with folded top-right corner)
       ctx.beginPath();
-      const rOuter = 30;
-      const rInner = 8;
-      for (let i = 0; i < 8; i++) {
-        const radius = i % 2 === 0 ? rOuter : rInner;
-        const angle = (i * Math.PI) / 4 - Math.PI / 2;
-        const x = Math.cos(angle) * radius;
-        const y = Math.sin(angle) * radius;
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      }
+      ctx.moveTo(-20, -30);
+      ctx.lineTo(8, -30);
+      ctx.lineTo(20, -18);
+      ctx.lineTo(20, 28);
+      ctx.lineTo(-20, 28);
       ctx.closePath();
-      ctx.fill();
-
+      ctx.stroke();
+      // Folded corner
       ctx.beginPath();
-      const sx = 18;
-      const sy = -18;
-      const srOuter = 10;
-      const srInner = 3;
-      for (let i = 0; i < 8; i++) {
-        const radius = i % 2 === 0 ? srOuter : srInner;
-        const angle = (i * Math.PI) / 4 - Math.PI / 2;
-        const x = sx + Math.cos(angle) * radius;
-        const y = sy + Math.sin(angle) * radius;
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      }
-      ctx.closePath();
+      ctx.moveTo(8, -30);
+      ctx.lineTo(8, -18);
+      ctx.lineTo(20, -18);
+      ctx.stroke();
+      // Resume lines
+      ctx.beginPath();
+      ctx.moveTo(-12, -18);
+      ctx.lineTo(0, -18);
+      ctx.moveTo(-12, -8);
+      ctx.lineTo(12, -8);
+      ctx.moveTo(-12, 2);
+      ctx.lineTo(12, 2);
+      ctx.moveTo(-12, 12);
+      ctx.lineTo(4, 12);
+      ctx.stroke();
+      // Matching checkmark / target circle in bottom right
+      ctx.beginPath();
+      ctx.arc(14, 16, 12, 0, Math.PI * 2);
       ctx.fill();
+      ctx.save();
+      ctx.strokeStyle = '#0d9488';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(9, 16);
+      ctx.lineTo(13, 20);
+      ctx.lineTo(19, 13);
+      ctx.stroke();
+      ctx.restore();
       break;
     }
     case 'flowstock': {

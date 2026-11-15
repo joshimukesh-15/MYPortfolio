@@ -617,7 +617,7 @@ function Hero() {
 
           <p className="hero-lede">
             I build layered FastAPI backends, multi-tenant PostgreSQL platforms, and
-            self-correcting RAG pipelines — paired with considered React interfaces.
+            explainable AI matching systems — paired with considered React interfaces.
           </p>
 
           <div className="hero-actions">
@@ -671,7 +671,7 @@ function Hero() {
 
 const METRICS = [
   { value: 'Python & FastAPI', label: 'Layered backend architecture' },
-  { value: 'Hybrid RAG', label: 'ChromaDB & BM25 search' },
+  { value: 'Hybrid Matching', label: 'TF-IDF & keyword algorithms' },
   { value: '4-Tier', label: 'Multi-tenant RBAC & JWT' },
   { value: 'Open', label: 'Internships & entry-level roles' },
 ];
@@ -697,13 +697,13 @@ function MetricsStrip() {
 const PROJECTS = [
   {
     index: '01',
-    category: 'Retrieval & generation',
-    name: 'Glint',
-    status: 'Continuous Intelligence & CRAG',
+    category: 'AI & Recruiter Decision Support',
+    name: 'SmartATS',
+    status: 'Explainable Hybrid Matching',
     summary:
-      'Production-grade Corrective RAG platform engineered for high-precision enterprise document intelligence, hybrid semantic-BM25 search with Reciprocal Rank Fusion, autonomous self-correction reflection loops, and real-time RAG Triad evaluation.',
-    tech: ['React 18', 'FastAPI', 'ChromaDB', 'Rank-BM25', 'Gemini LLM', 'Tailwind CSS'],
-    link: 'https://github.com/joshimukesh-15/glint',
+      'AI-powered resume screening platform combining deterministic keyword extraction with TF-IDF lexical cosine similarity and candidate skill gap diagnostics. Features PyMuPDF text ingestion, Tesseract OCR fallback, SHA-256 duplicate detection, side-by-side technical skill comparison, and automated benchmark evaluation (NDCG@3: 1.000, F1: 98.8%).',
+    tech: ['FastAPI', 'Python 3.11+', 'React 19', 'Scikit-Learn', 'PyMuPDF', 'Tailwind CSS'],
+    link: 'https://github.com/joshimukesh-15/SmartATS',
     linkLabel: 'View code',
   },
   {
@@ -845,14 +845,14 @@ function ProjectsSection() {
   return (
     <section id="projects" className="section">
       <div className="wrap">
-        <SectionHeader num="02" name="The lineup" meta="RAG systems & production architecture" />
+        <SectionHeader num="02" name="The lineup" meta="Explainable AI & production architecture" />
 
         <div className="section-head" data-reveal>
           <h2 className="display section-title">
             Two builds. <em>One craft.</em>
           </h2>
           <p className="section-lede">
-            Retrieval pipelines, tenant isolation, live sockets — written from the schema up.
+            Candidate matching engines, tenant isolation, live sockets — written from the schema up.
             Open source on GitHub, free to read, fork, and build on.
           </p>
         </div>
@@ -894,10 +894,10 @@ const SKILL_DOMAINS = [
   },
   {
     id: 'ai',
-    category: 'AI & retrieval systems',
-    meta: 'Vector pipelines & reasoning loops',
-    skills: ['LangChain', 'ChromaDB', 'Corrective RAG (CRAG)', 'Hybrid search (BM25 + vector)', 'Query reflection', 'Context chunking', 'Faithfulness evaluation'],
-    highlight: 'Autonomous relevance gating and hallucination guards that keep answers grounded.',
+    category: 'AI & NLP matching systems',
+    meta: 'Deterministic & vector matching pipelines',
+    skills: ['Scikit-Learn', 'TF-IDF & Cosine Similarity', 'PyMuPDF & Tesseract OCR', 'ChromaDB', 'Keyword Extraction', 'Skill Gap Diagnostics', 'Explainable AI'],
+    highlight: 'Deterministic skill extraction and similarity scoring that keep candidate rankings transparent and auditable.',
   },
   {
     id: 'languages',
@@ -991,7 +991,7 @@ const BUILD_PRINCIPLES = [
   { n: '02', title: 'Schema first', body: 'Every feature starts with the database schema and migration, not the endpoint, so the data model drives the API.' },
   { n: '03', title: 'Contracts over docs', body: "FastAPI's OpenAPI output is the source of truth; frontend types are generated from it, not written by hand." },
   { n: '04', title: 'Guard the edge', body: 'Auth, tenant scoping, and rate-limiting run as middleware before any handler sees the request.' },
-  { n: '05', title: 'Retrieve, then reflect', body: 'RAG pipelines grade their own retrieved chunks before answering — bad context triggers a corrective loop, not a hallucination.' },
+  { n: '05', title: 'Explain, do not guess', body: 'AI systems produce transparent mathematical justifications and diagnostic breakdowns — no black-box scoring or ungrounded claims.' },
   { n: '06', title: 'Ship small, observe', body: 'Each feature lands with a log statement, a Postman test, and a clear rollback path before the next one starts.' },
 ];
 
@@ -1055,9 +1055,10 @@ function AboutSection() {
               schema design in <b>PostgreSQL</b>, and interactive interfaces in <b>React</b>.
             </p>
             <p>
-              Recently I engineered <b>Glint</b> — a production-grade Corrective RAG platform
-              combining dense vector embeddings with Rank-BM25 hybrid search, self-correction reflection loops, and real-time RAG Triad evaluation — and I am actively
-              developing <b>FlowStock</b>, a multi-tenant inventory system with real-time
+              Recently I engineered <b>SmartATS</b> — an AI-powered resume screening and
+              explainable hybrid matching system combining deterministic keyword extraction
+              with TF-IDF cosine similarity and candidate skill gap diagnostics — and I am
+              actively developing <b>FlowStock</b>, a multi-tenant inventory system with real-time
               WebSocket alerts.
             </p>
             <div className="about-links">

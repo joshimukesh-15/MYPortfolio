@@ -30,7 +30,7 @@ export default function HeroScroll({ onCopyEmail, EMAIL }) {
             </h2>
 
             <p className="hero-editorial-desc">
-              Building layered backend architecture, multi-tenant databases, and self-correcting RAG pipelines with <b>Python, FastAPI, PostgreSQL, and React</b>.
+              Building layered backend architecture, multi-tenant databases, and explainable AI matching systems with <b>Python, FastAPI, PostgreSQL, and React</b>.
             </p>
 
             {/* ArtCraft-style Twin Square Action Buttons */}
