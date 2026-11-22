@@ -593,129 +593,6 @@ html.theme-anim body * {
 }
 
 /* ==========================================================================
-   Scroll ruler
-   ========================================================================== */
-
-.ruler {
-  position: fixed;
-  inset: 0 0 0 auto;
-  z-index: 60;
-  width: 56px;
-  pointer-events: none;
-}
-
-.ruler-track {
-  position: absolute;
-  top: 74px;
-  bottom: 24px;
-  right: 20px;
-  width: 1px;
-  background: var(--line);
-}
-
-.ruler-tick {
-  position: absolute;
-  right: 0;
-  width: 5px;
-  height: 1px;
-  background: var(--line-strong);
-  opacity: 0.55;
-  transform: translateY(-50%);
-}
-
-.ruler-tick.is-major {
-  width: 11px;
-  opacity: 1;
-}
-
-.ruler-mark {
-  position: absolute;
-  right: 28px;
-  transform: translateY(-50%);
-  font-family: var(--font-mono);
-  font-size: 8px;
-  letter-spacing: 0.1em;
-  color: var(--faint);
-  font-variant-numeric: tabular-nums;
-}
-
-.ruler-needle {
-  position: absolute;
-  right: -2px;
-  top: 0;
-  width: 22px;
-  height: 1px;
-  background: var(--accent);
-  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 55%, transparent);
-  transform: translateY(-50%);
-  will-change: top;
-}
-
-.ruler-needle::after {
-  content: '';
-  position: absolute;
-  right: 0;
-  top: -1.5px;
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: var(--accent);
-}
-
-.ruler-readout {
-  position: absolute;
-  top: 54px;
-  right: 8px;
-  font-family: var(--font-mono);
-  font-size: 8px;
-  letter-spacing: 0.05em;
-  color: var(--faint);
-  font-variant-numeric: tabular-nums;
-}
-
-/* ==========================================================================
-   Section dock
-   ========================================================================== */
-
-.section-dock {
-  position: fixed;
-  top: calc(var(--nav-h) + 24px);
-  right: 82px;
-  z-index: 59;
-  font-family: var(--font-display);
-  font-weight: 620;
-  font-stretch: 118%;
-  font-size: clamp(1.5rem, 1.9vw, 1.8rem);
-  line-height: 1;
-  letter-spacing: -0.01em;
-  text-transform: uppercase;
-  color: var(--ink-strong);
-  white-space: nowrap;
-  pointer-events: none;
-  opacity: 0;
-  transform-origin: 50% 50%;
-  will-change: transform, opacity;
-}
-
-.section-dock.is-flying {
-  animation: dock-flight 1.05s var(--ease-out-expo) 0.04s both;
-}
-
-@keyframes dock-flight {
-  0% {
-    opacity: 0;
-    transform: translate(var(--dock-x, 0px), var(--dock-y, 0px)) scale(var(--dock-scale, 4));
-  }
-  12% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 1;
-    transform: translate(0, 0) scale(1);
-  }
-}
-
-/* ==========================================================================
    Hero
    ========================================================================== */
 
@@ -732,6 +609,8 @@ html.theme-anim body * {
 .hero-galaxy {
   position: absolute;
   inset: 0;
+  pointer-events: auto;
+  z-index: 1;
 }
 
 .hero-webgl-canvas-container {
@@ -739,8 +618,9 @@ html.theme-anim body * {
   inset: 0;
   width: 100%;
   height: 100%;
-  opacity: 0.92;
-  z-index: 0;
+  opacity: 0.95;
+  pointer-events: auto;
+  z-index: 1;
 }
 
 .webgl-tile-floating-tooltip {
@@ -795,16 +675,6 @@ html.theme-anim body * {
   );
 }
 
-.hero-dock-anchor {
-  position: fixed;
-  top: calc(var(--nav-h) + 26px);
-  right: 78px;
-  z-index: 40;
-  width: 2px;
-  height: 34px;
-  pointer-events: none;
-}
-
 .hero-stage {
   position: relative;
   z-index: 2;
@@ -813,6 +683,7 @@ html.theme-anim body * {
   align-items: center;
   justify-content: center;
   padding: 96px var(--gutter) 74px;
+  pointer-events: none;
 }
 
 .hero-center {
@@ -823,6 +694,18 @@ html.theme-anim body * {
   text-align: center;
   width: 100%;
   max-width: 940px;
+  pointer-events: none;
+}
+
+.hero-center a,
+.hero-center button,
+.hero-actions,
+.hero-actions .btn,
+.hero-badge,
+.hero-trust,
+.hero-trust a,
+.hero-inline a {
+  pointer-events: auto;
 }
 
 .hero-wordmark {
@@ -1790,21 +1673,7 @@ html.theme-anim body * {
    Responsive
    ========================================================================== */
 
-@media (max-width: 1279px) {
-  .section-dock {
-    display: none;
-  }
-}
-
 @media (max-width: 1080px) {
-  .ruler {
-    display: none;
-  }
-
-  .hero-dock-anchor {
-    display: none;
-  }
-
   .footer-grid {
     grid-template-columns: 1.2fr 0.8fr 0.8fr;
   }

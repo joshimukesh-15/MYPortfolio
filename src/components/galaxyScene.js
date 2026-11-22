@@ -465,7 +465,7 @@ export function initGalaxyScene(container, { tiles = [], onHover, onTooltipMove 
 
   // 7. 3D Textured Squircle Cards
   const cardMeshes = [];
-  const cardSize = width < 768 ? 60 : 84;
+  const cardSize = width < 768 ? 64 : 88;
   const cardGeom = new PlaneGeometry(cardSize, cardSize);
 
   tiles.forEach((tile, i) => {
@@ -474,49 +474,111 @@ export function initGalaxyScene(container, { tiles = [], onHover, onTooltipMove 
       map: texture,
       transparent: true,
       depthWrite: false,
+      side: DoubleSide,
     });
     const cardMesh = new Mesh(cardGeom, cardMat);
-    cardMesh.userData = { tile, index: i };
+    cardMesh.userData = {
+      tile,
+      index: i,
+      tiltX: 0,
+      tiltY: 0,
+      tugX: 0,
+      tugY: 0,
+    };
     galaxyGroup.add(cardMesh);
     cardMeshes.push(cardMesh);
   });
 
-  // 8. Animation & Physics Loop
+  // 8. Animation & Physics Loop (Reverse-engineered from getartcraft.com via REA)
   let animId;
   let lastTime = performance.now();
   let idleProgress = 0;
   let spin = 0;
+  let conveyorSpeedScale = 1.0;
+  let currentHitMesh = null;
   const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const idleSpeedCyclesPerMin = 0.57;
-  const scrollScrub = 0.2 / 1000;
+  const scrollScrub = 0.45 / 1000;
   const spinDegPerMin = 15;
 
   const raycaster = new Raycaster();
   const mouse = new Vector2(-999, -999);
+  let pointerActive = false;
+  let pointerWorldX = 0;
+  let pointerWorldY = 0;
 
   function onPointerMove(e) {
+    if (!renderer.domElement) return;
     const rect = renderer.domElement.getBoundingClientRect();
-    mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-    mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    if (rect.bottom < 0 || rect.top > window.innerHeight) {
+      pointerActive = false;
+      currentHitMesh = null;
+      onHover?.(null);
+      return;
+    }
+    const cx = e.clientX - rect.left;
+    const cy = e.clientY - rect.top;
+    mouse.x = (cx / rect.width) * 2 - 1;
+    mouse.y = -(cy / rect.height) * 2 + 1;
+    pointerWorldX = cx - width / 2;
+    pointerWorldY = height / 2 - cy;
+    pointerActive = true;
     onTooltipMove?.({ x: e.clientX, y: e.clientY });
   }
 
   function onPointerLeave() {
     mouse.x = -999;
     mouse.y = -999;
+    pointerActive = false;
+    currentHitMesh = null;
     onHover?.(null);
   }
 
-  renderer.domElement.addEventListener('pointermove', onPointerMove);
-  renderer.domElement.addEventListener('pointerleave', onPointerLeave);
+  function onCanvasClick() {
+    if (!currentHitMesh) return;
+    const tile = currentHitMesh.userData?.tile;
+    if (!tile) return;
+
+    currentHitMesh.scale.set(1.35, 1.35, 1);
+
+    if (tile.id === 'smartats' || tile.id === 'flowstock') {
+      const el = document.getElementById('projects');
+      if (el) el.scrollIntoView({ behavior: 'smooth' });
+    } else {
+      const el = document.getElementById('toolchain') || document.getElementById('skills');
+      if (el) el.scrollIntoView({ behavior: 'smooth' });
+    }
+  }
+
+  window.addEventListener('pointermove', onPointerMove, { passive: true });
+  window.addEventListener('pointerleave', onPointerLeave);
+  window.addEventListener('click', onCanvasClick);
 
   function render(now) {
     const dt = Math.min((now - lastTime) / 1000, 0.05);
     lastTime = now;
 
+    // Detect hovered card first so physics can adapt
+    raycaster.setFromCamera(mouse, camera);
+    const intersects = raycaster.intersectObjects(cardMeshes);
+    const hitMesh = intersects.length > 0 ? intersects[0].object : null;
+    currentHitMesh = hitMesh;
+
+    if (hitMesh) {
+      renderer.domElement.style.cursor = 'pointer';
+      onHover?.(hitMesh.userData.tile);
+    } else {
+      renderer.domElement.style.cursor = 'default';
+      onHover?.(null);
+    }
+
+    // Smooth conveyor deceleration when hovering a card (holdTau braking)
+    const targetConveyorFactor = hitMesh ? 0.2 : 1.0;
+    conveyorSpeedScale += (targetConveyorFactor - conveyorSpeedScale) * (1 - Math.exp(-8 * dt));
+
     if (!prefersReducedMotion) {
-      idleProgress += dt * (idleSpeedCyclesPerMin / 60);
+      idleProgress += dt * (idleSpeedCyclesPerMin / 60) * conveyorSpeedScale;
       spin += dt * MathUtils.degToRad(spinDegPerMin) / 60;
       ribbonMaterial.uniforms.uTime.value += dt;
     }
@@ -524,7 +586,19 @@ export function initGalaxyScene(container, { tiles = [], onHover, onTooltipMove 
     const scrollY = window.scrollY || 0;
     const G = idleProgress + scrollY * scrollScrub;
 
-    galaxyGroup.rotation.z = spin;
+    // Fluid scroll-coupled rotation & parallax
+    const scrollSpin = scrollY * 0.00065;
+    galaxyGroup.rotation.z = spin + scrollSpin;
+    galaxyGroup.position.y = -scrollY * 0.16;
+
+    // Deep atmospheric scroll fade as hero leaves viewport
+    if (renderer.domElement) {
+      const heroFade = Math.max(0, 1 - scrollY / (Math.max(1, height) * 0.95));
+      renderer.domElement.style.opacity = String(heroFade * 0.95);
+    }
+
+    const cosSpin = Math.cos(spin + scrollSpin);
+    const sinSpin = Math.sin(spin + scrollSpin);
 
     for (let i = 0; i < cardMeshes.length; i++) {
       const mesh = cardMeshes[i];
@@ -540,28 +614,61 @@ export function initGalaxyScene(container, { tiles = [], onHover, onTooltipMove 
       const px = r * Math.cos(angle);
       const py = r * Math.sin(angle);
 
-      mesh.position.set(px, py, 1);
-      mesh.rotation.set(0, 0, -spin);
-    }
+      // Card position in world coordinates
+      const wx = cosSpin * px - sinSpin * py;
+      const wy = sinSpin * px + cosSpin * py;
 
-    raycaster.setFromCamera(mouse, camera);
-    const intersects = raycaster.intersectObjects(cardMeshes);
+      const isTargeted = mesh === hitMesh;
+      let targetTiltX = 0;
+      let targetTiltY = 0;
+      let targetTugLocalX = 0;
+      let targetTugLocalY = 0;
 
-    if (intersects.length > 0) {
-      const hit = intersects[0].object;
-      renderer.domElement.style.cursor = 'pointer';
-      onHover?.(hit.userData.tile);
-      hit.scale.lerp(new Vector3(1.15, 1.15, 1), 0.2);
-    } else {
-      renderer.domElement.style.cursor = 'default';
-      onHover?.(null);
-    }
+      // 3D Tilt & Magnetic Tug physics toward pointer
+      if (pointerActive && !prefersReducedMotion) {
+        const dx = pointerWorldX - wx;
+        const dy = pointerWorldY - wy;
+        const distSq = dx * dx + dy * dy;
+        const fieldPx = Math.min(width, height) * 0.42; // ~340px field radius
 
-    cardMeshes.forEach((mesh) => {
-      if (!intersects.some((hit) => hit.object === mesh)) {
-        mesh.scale.lerp(new Vector3(1, 1, 1), 0.2);
+        if (distSq < fieldPx * fieldPx) {
+          const influence = Math.exp(-distSq / (fieldPx * fieldPx));
+          const dist = Math.max(1, Math.sqrt(distSq));
+          const ux = dx / dist;
+          const uy = dy / dist;
+
+          // Convert world pointer direction to local galaxyGroup coordinates
+          const localDirX = cosSpin * ux + sinSpin * uy;
+          const localDirY = -sinSpin * ux + cosSpin * uy;
+
+          if (!isTargeted) {
+            // Targeted card straightens to 0; neighboring cards lean toward cursor
+            const maxTilt = MathUtils.degToRad(20) * influence;
+            targetTiltX = localDirY * maxTilt;
+            targetTiltY = -localDirX * maxTilt;
+
+            // Magnetic translation pull ("Tug")
+            const tugMag = 16 * influence;
+            targetTugLocalX = localDirX * tugMag;
+            targetTugLocalY = localDirY * tugMag;
+          }
+        }
       }
-    });
+
+      // Smooth exponential spring physics for fluid responsiveness
+      const spring = 1 - Math.exp(-12 * dt);
+      mesh.userData.tiltX += (targetTiltX - mesh.userData.tiltX) * spring;
+      mesh.userData.tiltY += (targetTiltY - mesh.userData.tiltY) * spring;
+      mesh.userData.tugX += (targetTugLocalX - mesh.userData.tugX) * spring;
+      mesh.userData.tugY += (targetTugLocalY - mesh.userData.tugY) * spring;
+
+      mesh.position.set(px + mesh.userData.tugX, py + mesh.userData.tugY, isTargeted ? 12 : 2);
+      mesh.rotation.set(mesh.userData.tiltX, mesh.userData.tiltY, -spin);
+
+      // Smooth hover scale
+      const targetScale = isTargeted ? 1.2 : 1.0;
+      mesh.scale.lerp(new Vector3(targetScale, targetScale, 1), 0.18);
+    }
 
     renderer.render(scene, camera);
     animId = requestAnimationFrame(render);
@@ -605,8 +712,9 @@ export function initGalaxyScene(container, { tiles = [], onHover, onTooltipMove 
   return () => {
     cancelAnimationFrame(animId);
     window.removeEventListener('resize', onResize);
-    renderer.domElement.removeEventListener('pointermove', onPointerMove);
-    renderer.domElement.removeEventListener('pointerleave', onPointerLeave);
+    window.removeEventListener('pointermove', onPointerMove);
+    window.removeEventListener('pointerleave', onPointerLeave);
+    window.removeEventListener('click', onCanvasClick);
     observer.disconnect();
     renderer.dispose();
     ribbonGeom.dispose();

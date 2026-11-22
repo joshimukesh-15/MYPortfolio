@@ -151,7 +151,6 @@ export function initPortfolioAnimations() {
     /* -------------------------------------------------------------- */
 
     const wordmark = document.querySelector('.hero-wordmark');
-    const hero = document.querySelector('.hero');
     const wmLetters = wordmark
       ? gsap.utils.toArray('.hero-wordmark .wm-letter')
       : [];

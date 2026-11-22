@@ -303,23 +303,6 @@ function PlainLetters({ text, cls }) {
   );
 }
 
-function FlyLetters({ text, step = 32, offset = 0 }) {
-  return text.split('').map((char, i) =>
-    char === ' ' ? (
-      <span key={`s-${i}`} className="fl-space" aria-hidden="true">&nbsp;</span>
-    ) : (
-      <span
-        key={`${char}-${i}`}
-        className="fl"
-        aria-hidden="true"
-        style={{ '--d': `${offset + i * step}ms` }}
-      >
-        {char}
-      </span>
-    )
-  );
-}
-
 function DockChrome() {
   const [activeId, setActiveId] = useState(null);
   const prevIdRef = useRef(null);
