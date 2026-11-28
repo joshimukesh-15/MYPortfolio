@@ -58,12 +58,12 @@ npm install three gsap lenis
 }
 ```
 
-### Step 3: Include the Reusable Components
-Copy these files from this repository:
-1. `src/components/ArtCraftGalaxy.jsx` — 100% WebGL Three.js 6-arm Archimedean spiral galaxy with GLSL pulse shaders and upright squircle cards.
-2. `src/components/HeroScroll.jsx` & `HeroScroll.css` — Pinned scroll-driven hero with giant wordmark, twin square buttons, and section navigation.
-3. `src/components/SectionHeader.jsx` & `SectionHeader.css` — Framed bar section headers with `+` corner ticks.
-4. `src/components/ScrollRuler.jsx` & `ScrollRuler.css` — Precision millimeter right-edge ruler with scroll progress percentage.
+### Step 3: Included Architecture Files
+Core implementation files in this repository:
+1. `src/components/ArtCraftGalaxy.jsx` & `src/components/galaxyScene.js` — WebGL Three.js 6-arm Archimedean spiral galaxy with GLSL pulse shaders and upright squircle cards.
+2. `src/components/SectionHeader.jsx` — Numbered section HUD bar (`01 / PROJECTS`).
+3. `src/artcraft.css` & `src/styles.css` — Square-corner design tokens, alternating parchment/dark surfaces, typography scale, and precision page ruler styles.
+4. `src/animations.js` — Lenis smooth scrolling, anchor navigation, and subtle reveal triggers.
 
 ---
 
@@ -98,12 +98,9 @@ Copy these files from this repository:
 ---
 
 ## 4. Antigravity Skill Integration
-This design system is also registered as an Antigravity AI skill at:
-`C:\Users\Ketan\.gemini\config\skills\artcraft\SKILL.md`
+The ArtCraft design system skill can be installed in your global agent skills directory (`~/.gemini/config/skills/artcraft/SKILL.md`).
 
-In any future conversation or project, you can simply tell the AI:
+In any future conversation or project, you can ask your agent:
 > *"Build this landing page in the ArtCraft style"*
 or
 > *"Use the artcraft design skill"*
-
-The agent will automatically load this skill and apply all tokens, shaders, and component rules.

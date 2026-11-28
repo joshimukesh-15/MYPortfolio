@@ -90,39 +90,43 @@ function drawTileIcon(ctx, id) {
       ctx.stroke();
       break;
     }
-    case 'docker': {
+    case 'javascript': {
       ctx.lineWidth = 5;
-      ctx.strokeRect(-30, -8, 14, 13);
-      ctx.strokeRect(-14, -8, 14, 13);
-      ctx.strokeRect(2, -8, 14, 13);
-      ctx.strokeRect(-14, -23, 14, 13);
-      ctx.strokeRect(2, -23, 14, 13);
+      // Clean { } braces icon for JS (ES6+)
       ctx.beginPath();
-      ctx.moveTo(-36, 9);
-      ctx.lineTo(30, 9);
-      ctx.quadraticCurveTo(36, 3, 38, -2);
-      ctx.bezierCurveTo(30, 36, -26, 36, -36, 9);
+      ctx.moveTo(-10, -26);
+      ctx.quadraticCurveTo(-20, -26, -20, -14);
+      ctx.lineTo(-20, -6);
+      ctx.quadraticCurveTo(-20, 0, -28, 0);
+      ctx.quadraticCurveTo(-20, 0, -20, 6);
+      ctx.lineTo(-20, 14);
+      ctx.quadraticCurveTo(-20, 26, -10, 26);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(10, -26);
+      ctx.quadraticCurveTo(20, -26, 20, -14);
+      ctx.lineTo(20, -6);
+      ctx.quadraticCurveTo(20, 0, 28, 0);
+      ctx.quadraticCurveTo(20, 0, 20, 6);
+      ctx.lineTo(20, 14);
+      ctx.quadraticCurveTo(20, 26, 10, 26);
       ctx.stroke();
       break;
     }
-    case 'chromadb': {
+    case 'tailwind': {
       ctx.lineWidth = 5;
+      // Clean twin wave curves
       ctx.beginPath();
-      ctx.moveTo(0, -32);
-      ctx.lineTo(28, -16);
-      ctx.lineTo(28, 16);
-      ctx.lineTo(0, 32);
-      ctx.lineTo(-28, 16);
-      ctx.lineTo(-28, -16);
-      ctx.closePath();
+      ctx.moveTo(-26, -6);
+      ctx.quadraticCurveTo(-14, -24, 0, -10);
+      ctx.quadraticCurveTo(14, 4, 26, -12);
       ctx.stroke();
+
       ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(0, 32);
-      ctx.moveTo(0, 0);
-      ctx.lineTo(28, -16);
-      ctx.moveTo(0, 0);
-      ctx.lineTo(-28, -16);
+      ctx.moveTo(-26, 14);
+      ctx.quadraticCurveTo(-14, -4, 0, 10);
+      ctx.quadraticCurveTo(14, 24, 26, 8);
       ctx.stroke();
       break;
     }
@@ -160,7 +164,7 @@ function drawTileIcon(ctx, id) {
       ctx.arc(14, 16, 12, 0, Math.PI * 2);
       ctx.fill();
       ctx.save();
-      ctx.strokeStyle = '#0d9488';
+      ctx.strokeStyle = '#1659c4';
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.moveTo(9, 16);
@@ -214,7 +218,7 @@ function createCardTexture(tile) {
   ctx.save();
   ctx.beginPath();
   ctx.roundRect(pad, pad, w, h, radius);
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
   ctx.lineWidth = 3;
   ctx.stroke();
   ctx.restore();
@@ -338,12 +342,21 @@ export function initGalaxyScene(container, { tiles = [], onHover, onTooltipMove 
   const thetaBirth = 0.08 * thetaMax;
   const thetaExit = (Math.hypot(width, height) / 2 + 120) / b;
 
-  // Theme color detection:
-  // In light mode, uHue = 0.0: lines and pulses are pure monochrome graphite/ink (no rainbow).
-  // In dark mode, uHue = 0.40: pulses rotate into vivid electric cyan, blue, violet accents.
-  const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-  const baseLineColor = isDark ? new Color('#2c2e3b') : new Color('#1c1c22');
-  const pulseAccentColor = isDark ? new Color('#2d81ff') : new Color('#101014');
+  // Theme color detection & smooth interpolation:
+  // Single-accent design: pure monochrome graphite in light mode,
+  // clean single-accent blue pulses (#2d81ff) in dark mode (uHue = 0.0).
+  const LIGHT_LINE = new Color('#1c1c22');
+  const DARK_LINE = new Color('#2c2e3b');
+  const LIGHT_PULSE = new Color('#101014');
+  const DARK_PULSE = new Color('#2d81ff');
+  const LIGHT_INK = new Color(0x101014);
+  const DARK_INK = new Color(0xf2f1ee);
+
+  let targetThemeMix = document.documentElement.getAttribute('data-theme') === 'dark' ? 1 : 0;
+  let currentThemeMix = targetThemeMix;
+
+  const baseLineColor = LIGHT_LINE.clone().lerp(DARK_LINE, currentThemeMix);
+  const pulseAccentColor = LIGHT_PULSE.clone().lerp(DARK_PULSE, currentThemeMix);
 
   // 3. Ribbon ShaderMaterial
   const ribbonMaterial = new ShaderMaterial({
@@ -357,10 +370,10 @@ export function initGalaxyScene(container, { tiles = [], onHover, onTooltipMove 
       uBaseW: { value: 1.4 },
       uPulseW: { value: 3.8 },
       uColor: { value: baseLineColor },
-      uAlpha: { value: isDark ? 0.38 : 0.28 },
+      uAlpha: { value: MathUtils.lerp(0.28, 0.38, currentThemeMix) },
       uPulseColor: { value: pulseAccentColor },
-      uPulseAlpha: { value: isDark ? 0.95 : 0.45 },
-      uHue: { value: isDark ? 0.40 : 0.0 },
+      uPulseAlpha: { value: MathUtils.lerp(0.42, 0.92, currentThemeMix) },
+      uHue: { value: 0.0 },
     },
     transparent: true,
     side: DoubleSide,
@@ -429,9 +442,9 @@ export function initGalaxyScene(container, { tiles = [], onHover, onTooltipMove 
   const tickGeom = new BufferGeometry();
   tickGeom.setAttribute('position', new Float32BufferAttribute(tickPositions, 3));
   const tickMat = new LineBasicMaterial({
-    color: isDark ? 0xf2f1ee : 0x101014,
+    color: LIGHT_INK.clone().lerp(DARK_INK, currentThemeMix),
     transparent: true,
-    opacity: isDark ? 0.22 : 0.16,
+    opacity: MathUtils.lerp(0.16, 0.22, currentThemeMix),
   });
   const tickLines = new LineSegments(tickGeom, tickMat);
   galaxyGroup.add(tickLines);
@@ -449,11 +462,11 @@ export function initGalaxyScene(container, { tiles = [], onHover, onTooltipMove 
     }
     const circleGeom = new BufferGeometry().setFromPoints(circlePoints);
     const circleMat = new LineDashedMaterial({
-      color: isDark ? 0xf2f1ee : 0x101014,
+      color: LIGHT_INK.clone().lerp(DARK_INK, currentThemeMix),
       transparent: true,
-      opacity: isDark
-        ? (idx === 1 || idx === 2 ? 0.14 : 0.08)
-        : (idx === 1 || idx === 2 ? 0.10 : 0.06),
+      opacity: (idx === 1 || idx === 2)
+        ? MathUtils.lerp(0.10, 0.14, currentThemeMix)
+        : MathUtils.lerp(0.06, 0.08, currentThemeMix),
       dashSize: 6,
       gapSize: 6,
     });
@@ -546,7 +559,7 @@ export function initGalaxyScene(container, { tiles = [], onHover, onTooltipMove 
       const el = document.getElementById('projects');
       if (el) el.scrollIntoView({ behavior: 'smooth' });
     } else {
-      const el = document.getElementById('toolchain') || document.getElementById('skills');
+      const el = document.getElementById('skills');
       if (el) el.scrollIntoView({ behavior: 'smooth' });
     }
   }
@@ -555,9 +568,33 @@ export function initGalaxyScene(container, { tiles = [], onHover, onTooltipMove 
   window.addEventListener('pointerleave', onPointerLeave);
   window.addEventListener('click', onCanvasClick);
 
+  function applyThemeMix(mix) {
+    ribbonMaterial.uniforms.uColor.value.copy(LIGHT_LINE).lerp(DARK_LINE, mix);
+    ribbonMaterial.uniforms.uAlpha.value = MathUtils.lerp(0.28, 0.38, mix);
+    ribbonMaterial.uniforms.uPulseColor.value.copy(LIGHT_PULSE).lerp(DARK_PULSE, mix);
+    ribbonMaterial.uniforms.uPulseAlpha.value = MathUtils.lerp(0.42, 0.92, mix);
+    ribbonMaterial.uniforms.uHue.value = 0.0;
+    tickMat.color.copy(LIGHT_INK).lerp(DARK_INK, mix);
+    tickMat.opacity = MathUtils.lerp(0.16, 0.22, mix);
+    ringsGroup.children.forEach((child, idx) => {
+      if (child.material) {
+        child.material.color.copy(LIGHT_INK).lerp(DARK_INK, mix);
+        child.material.opacity = (idx === 1 || idx === 2)
+          ? MathUtils.lerp(0.10, 0.14, mix)
+          : MathUtils.lerp(0.06, 0.08, mix);
+      }
+    });
+  }
+
   function render(now) {
     const dt = Math.min((now - lastTime) / 1000, 0.05);
     lastTime = now;
+
+    if (Math.abs(targetThemeMix - currentThemeMix) > 0.001) {
+      const themeBlend = prefersReducedMotion ? 1 : (1 - Math.exp(-8 * dt));
+      currentThemeMix += (targetThemeMix - currentThemeMix) * themeBlend;
+      applyThemeMix(currentThemeMix);
+    }
 
     // Detect hovered card first so physics can adapt
     raycaster.setFromCamera(mouse, camera);
@@ -691,21 +728,13 @@ export function initGalaxyScene(container, { tiles = [], onHover, onTooltipMove 
 
   const observer = new MutationObserver(() => {
     const dark = document.documentElement.getAttribute('data-theme') === 'dark';
-    ribbonMaterial.uniforms.uColor.value.set(dark ? 0x2c2e3b : 0x1c1c22);
-    ribbonMaterial.uniforms.uAlpha.value = dark ? 0.38 : 0.28;
-    ribbonMaterial.uniforms.uPulseColor.value.set(dark ? 0x2d81ff : 0x101014);
-    ribbonMaterial.uniforms.uPulseAlpha.value = dark ? 0.95 : 0.45;
-    ribbonMaterial.uniforms.uHue.value = dark ? 0.40 : 0.0;
-    tickMat.color.set(dark ? 0xf2f1ee : 0x101014);
-    tickMat.opacity = dark ? 0.22 : 0.16;
-    ringsGroup.children.forEach((child, idx) => {
-      if (child.material) {
-        child.material.color.set(dark ? 0xf2f1ee : 0x101014);
-        child.material.opacity = dark
-          ? (idx === 1 || idx === 2 ? 0.14 : 0.08)
-          : (idx === 1 || idx === 2 ? 0.10 : 0.06);
-      }
-    });
+    targetThemeMix = dark ? 1 : 0;
+    // During View Transitions snapshot capture, sync & paint WebGL frame immediately
+    if (document.documentElement.dataset.vtActive === '1') {
+      currentThemeMix = targetThemeMix;
+      applyThemeMix(currentThemeMix);
+      renderer.render(scene, camera);
+    }
   });
   observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 

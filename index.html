@@ -7,30 +7,25 @@
     <meta name="google-site-verification" content="mDibya_MZi4Sh6-8Ixsj9wDyBojN3maTZAD-UCbLSzs" />
 
     <!-- Primary SEO -->
-    <title>Mukesh Joshi — Full-Stack &amp; AI Software Engineer</title>
-    <meta name="title" content="Mukesh Joshi — Full-Stack &amp; AI Software Engineer" />
-    <meta name="description" content="Portfolio of Mukesh Joshi — BCA (Hons) student at Ganpat University graduating in 2028, building full-stack apps with Python, FastAPI, PostgreSQL, React, and explainable AI matching systems. Open to software development internships." />
-    <meta name="keywords" content="Mukesh Joshi, Full-Stack Developer, Software Engineer, Python, FastAPI, React, PostgreSQL, SmartATS, Scikit-Learn, TF-IDF, Portfolio, Ganpat University, Gujarat, Internship" />
+    <title>Mukesh Joshi — Software Developer</title>
+    <meta name="title" content="Mukesh Joshi — Software Developer" />
+    <meta name="description" content="Portfolio of Mukesh Joshi — BCA (Hons) student at Ganpat University building full-stack web apps with Python, FastAPI, PostgreSQL, and React. Open to 2027 software developer internships." />
+    <meta name="keywords" content="Mukesh Joshi, Software Developer, Python, FastAPI, PostgreSQL, React, JavaScript, Tailwind CSS, Bootstrap, Git, SmartATS, FlowStock, Ganpat University, Gujarat, Internship" />
     <meta name="author" content="Mukesh Joshi" />
     <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
     <link rel="canonical" href="https://mukeshjoshi.vercel.app/" />
 
-    <!-- Favicon -->
+    <!-- Favicon & App Icon -->
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/favicon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
 
     <!--
       PERFORMANCE: Non-blocking Google Fonts
       ─────────────────────────────────────────────────────────
-      Strategy: load fonts as print stylesheet, swap to all on load.
-      This eliminates the render-blocking penalty entirely.
-      The browser fetches fonts in parallel but never blocks paint.
-      display=swap in the URL ensures text is visible in fallback
-      fonts immediately (FOUT, not FOIT).
-    -->
-    <!--
-      ArtCraft type system: Archivo (display, width axis), Instrument Serif
-      (editorial italics), Inter (body) and Geist Mono (HUD labels).
+      Strategy: load only the exact families, weights, and width axis
+      used by the site as a print stylesheet, swapping to all on load.
+      ArtCraft type system: Archivo (display 600/800, width 125),
+      Inter (body 400/600), and Geist Mono (HUD labels 500/700).
     -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -39,12 +34,12 @@
     <link
       rel="preload"
       as="style"
-      href="https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@0,62..125,100..900;1,62..125,100..900&family=Geist+Mono:wght@100..900&family=Instrument+Serif:ital@0;1&family=Inter:wght@100..900&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@125,600;125,800&family=Geist+Mono:wght@500;700&family=Inter:wght@400;600&display=swap"
     />
 
     <!-- Step 2: Load as print (non-blocking), swap to all once loaded -->
     <link
-      href="https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@0,62..125,100..900;1,62..125,100..900&family=Geist+Mono:wght@100..900&family=Instrument+Serif:ital@0;1&family=Inter:wght@100..900&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@125,600;125,800&family=Geist+Mono:wght@500;700&family=Inter:wght@400;600&display=swap"
       rel="stylesheet"
       media="print"
       onload="this.media='all'"
@@ -53,31 +48,28 @@
     <!-- Step 3: Fallback for no-JS environments -->
     <noscript>
       <link
-        href="https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@0,62..125,100..900;1,62..125,100..900&family=Geist+Mono:wght@100..900&family=Instrument+Serif:ital@0;1&family=Inter:wght@100..900&display=swap"
+        href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@125,600;125,800&family=Geist+Mono:wght@500;700&family=Inter:wght@400;600&display=swap"
         rel="stylesheet"
       />
     </noscript>
 
-    <!-- Main Stylesheet Preload & Link -->
-    <link rel="stylesheet" href="/src/styles.css" />
-
     <!-- Open Graph — LinkedIn / WhatsApp / Discord / Slack -->
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://mukeshjoshi.vercel.app/" />
-    <meta property="og:title" content="Mukesh Joshi — Full-Stack &amp; AI Software Engineer" />
-    <meta property="og:description" content="BCA student at Ganpat University (2028) building full-stack apps with Python, FastAPI, PostgreSQL, React, and explainable AI candidate screening systems." />
+    <meta property="og:title" content="Mukesh Joshi — Software Developer" />
+    <meta property="og:description" content="BCA (Hons) student at Ganpat University building full-stack web apps with Python, FastAPI, PostgreSQL, and React. Open to 2027 internships." />
     <meta property="og:image" content="https://mukeshjoshi.vercel.app/og-image.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Mukesh Joshi — Full-Stack &amp; AI Software Engineer portfolio preview" />
+    <meta property="og:image:alt" content="Mukesh Joshi — Software Developer portfolio preview" />
     <meta property="og:site_name" content="Mukesh Joshi Portfolio" />
     <meta property="og:locale" content="en_IN" />
 
     <!-- Twitter / X Cards -->
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:url" content="https://mukeshjoshi.vercel.app/" />
-    <meta name="twitter:title" content="Mukesh Joshi — Full-Stack &amp; AI Software Engineer" />
-    <meta name="twitter:description" content="BCA student building full-stack apps with Python, FastAPI, PostgreSQL, React, and explainable AI candidate screening systems. Open to internships." />
+    <meta name="twitter:title" content="Mukesh Joshi — Software Developer" />
+    <meta name="twitter:description" content="BCA student building full-stack web apps with Python, FastAPI, PostgreSQL, and React. Open to 2027 internships." />
     <meta name="twitter:image" content="https://mukeshjoshi.vercel.app/og-image.png" />
     <meta name="twitter:image:alt" content="Mukesh Joshi portfolio preview card" />
     <meta name="twitter:creator" content="@mukeshjoshi" />
@@ -90,8 +82,8 @@
       "name": "Mukesh Joshi",
       "url": "https://mukeshjoshi.vercel.app/",
       "image": "https://mukeshjoshi.vercel.app/og-image.png",
-      "jobTitle": "Full-Stack & AI Software Engineer",
-      "description": "BCA (Hons) student at Ganpat University graduating in 2028, building full-stack web applications with Python, FastAPI, PostgreSQL, React, and explainable AI matching systems.",
+      "jobTitle": "Software Developer",
+      "description": "BCA (Hons) student at Ganpat University graduating in 2028, building full-stack web applications with Python, FastAPI, PostgreSQL, and React.",
       "email": "joshimukesh2005@gmail.com",
       "address": {
         "@type": "PostalAddress",
@@ -109,9 +101,8 @@
       },
       "knowsAbout": [
         "Python", "FastAPI", "PostgreSQL", "React.js",
-        "Scikit-Learn", "TF-IDF", "WebSockets",
-        "Explainable AI", "Full-Stack Web Development",
-        "Multi-Tenant Architecture", "JWT Authentication"
+        "JavaScript", "HTML5", "CSS", "Tailwind CSS",
+        "Bootstrap", "Git", "GitHub"
       ],
       "hasCredential": [
         {
@@ -156,23 +147,23 @@
     <!-- Static fallback for JS-disabled crawlers -->
     <noscript>
       <main style="max-width:820px;margin:48px auto;padding:24px 20px;font-family:system-ui,sans-serif;line-height:1.65;color:#17161b">
-        <h1 style="font-size:2rem;margin-bottom:.5rem">Mukesh Joshi — Full-Stack &amp; AI Software Engineer</h1>
-        <p style="color:#57565f;margin-bottom:1.5rem">BCA (Hons) student at <strong>Ganpat University</strong> (graduating 2028), building production-grade full-stack web applications with <strong>Python, FastAPI, PostgreSQL, and React.js</strong>. Open to software development internships.</p>
+        <h1 style="font-size:2rem;margin-bottom:.5rem">Mukesh Joshi — Software Developer</h1>
+        <p style="color:#57565f;margin-bottom:1.5rem">BCA (Hons) student at <strong>Ganpat University</strong> (graduating 2028), building full-stack web applications with <strong>Python, FastAPI, PostgreSQL, and React.js</strong>. Open to 2027 software developer internships.</p>
 
         <h2 style="font-size:1.25rem;margin-bottom:.75rem">Featured Projects</h2>
         <ul style="padding-left:1.25rem;margin-bottom:1.5rem">
-          <li style="margin-bottom:.5rem"><strong>SmartATS</strong> — AI-powered resume screening &amp; explainable hybrid matching system with FastAPI, React 19, TF-IDF cosine similarity, PyMuPDF, and OCR fallback.</li>
-          <li><strong>FlowStock</strong> — Multi-tenant inventory &amp; order management SaaS with FastAPI, PostgreSQL, JWT RBAC, and WebSockets.</li>
+          <li style="margin-bottom:.5rem"><strong>SmartATS</strong> — Resume screening app built with FastAPI and React using keyword matching and TF-IDF similarity scoring.</li>
+          <li><strong>FlowStock</strong> — Multi-tenant inventory and order management web app with FastAPI, PostgreSQL, and React.</li>
         </ul>
 
         <h2 style="font-size:1.25rem;margin-bottom:.75rem">Skills</h2>
-        <p style="margin-bottom:1.5rem">Python · FastAPI · PostgreSQL · React.js · LangChain · ChromaDB · WebSockets · JWT · Tailwind CSS · Git</p>
+        <p style="margin-bottom:1.5rem">Python · FastAPI · PostgreSQL · React.js · JavaScript (ES6+) · HTML5 · CSS · Tailwind CSS · Bootstrap · Git &amp; GitHub</p>
 
         <h2 style="font-size:1.25rem;margin-bottom:.75rem">Contact</h2>
         <p>
-          Email: <a href="mailto:joshimukesh2005@gmail.com" style="color:#8b5cf6">joshimukesh2005@gmail.com</a> ·
-          <a href="https://github.com/joshimukesh-15" style="color:#8b5cf6">GitHub</a> ·
-          <a href="https://www.linkedin.com/in/mukesh-joshi-433290379/" style="color:#8b5cf6">LinkedIn</a>
+          Email: <a href="mailto:joshimukesh2005@gmail.com" style="color:#1454ba">joshimukesh2005@gmail.com</a> ·
+          <a href="https://github.com/joshimukesh-15" style="color:#1454ba">GitHub</a> ·
+          <a href="https://www.linkedin.com/in/mukesh-joshi-433290379/" style="color:#1454ba">LinkedIn</a>
         </p>
       </main>
     </noscript>

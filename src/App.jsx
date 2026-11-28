@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { initPortfolioAnimations } from './animations.js';
-import ArtCraftGalaxy, { GALAXY_TILES } from './components/ArtCraftGalaxy.jsx';
+import ArtCraftGalaxy from './components/ArtCraftGalaxy.jsx';
 import SectionHeader from './components/SectionHeader.jsx';
 import './styles.css';
 import './artcraft.css';
@@ -8,13 +9,11 @@ import './artcraft.css';
 const EMAIL = 'joshimukesh2005@gmail.com';
 const GITHUB_URL = 'https://github.com/joshimukesh-15';
 const LINKEDIN_URL = 'https://www.linkedin.com/in/mukesh-joshi-433290379/';
-const RESUME_URL = '/Mukesh_Joshi_Resume_1.pdf';
+const RESUME_URL = '/Mukesh_Joshi_Resume.pdf';
 
 const NAV_LINKS = [
-  { href: '#toolchain', label: 'Toolchain' },
   { href: '#projects', label: 'Projects' },
   { href: '#skills', label: 'Skills' },
-  { href: '#principles', label: 'Principles' },
   { href: '#about', label: 'About' },
   { href: '#contact', label: 'Contact' },
 ];
@@ -139,6 +138,55 @@ function CopyToast({ toastMessage }) {
 }
 
 function Navigation({ theme, onToggleTheme, menuOpen, onToggleMenu }) {
+  const menuBtnRef = useRef(null);
+  const mobileNavRef = useRef(null);
+  const wasOpenRef = useRef(false);
+
+  useEffect(() => {
+    const mobileNav = mobileNavRef.current;
+    if (!menuOpen) {
+      if (wasOpenRef.current) {
+        wasOpenRef.current = false;
+        menuBtnRef.current?.focus();
+      }
+      return undefined;
+    }
+
+    wasOpenRef.current = true;
+    const focusable = [
+      menuBtnRef.current,
+      ...(mobileNav ? Array.from(mobileNav.querySelectorAll('a, button')) : []),
+    ].filter(Boolean);
+
+    const firstPanelLink = mobileNav?.querySelector('a, button');
+    if (firstPanelLink) {
+      window.requestAnimationFrame(() => firstPanelLink.focus());
+    }
+
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onToggleMenu(false);
+        return;
+      }
+
+      if (event.key === 'Tab' && focusable.length > 0) {
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [menuOpen, onToggleMenu]);
+
   return (
     <header className="site-nav" id="site-nav">
       <div className="site-nav-bar">
@@ -159,11 +207,18 @@ function Navigation({ theme, onToggleTheme, menuOpen, onToggleMenu }) {
           <button
             type="button"
             className="nav-cell nav-icon"
-            onClick={onToggleTheme}
+            onClick={(e) => onToggleTheme(e)}
             aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
             title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
           >
-            {theme === 'dark' ? <IconSun /> : <IconMoon />}
+            <span className="theme-toggle-icons" aria-hidden="true">
+              <span className={`theme-icon theme-icon--sun${theme === 'dark' ? ' is-active' : ''}`}>
+                <IconSun />
+              </span>
+              <span className={`theme-icon theme-icon--moon${theme !== 'dark' ? ' is-active' : ''}`}>
+                <IconMoon />
+              </span>
+            </span>
           </button>
           <a
             href={GITHUB_URL}
@@ -180,9 +235,10 @@ function Navigation({ theme, onToggleTheme, menuOpen, onToggleMenu }) {
             <IconArrowUpRight />
           </a>
           <button
+            ref={menuBtnRef}
             type="button"
             className="nav-cell nav-icon nav-menu-btn"
-            onClick={onToggleMenu}
+            onClick={() => onToggleMenu()}
             aria-label={menuOpen ? 'Close menu' : 'Open menu'}
             aria-expanded={menuOpen}
             aria-controls="mobile-nav"
@@ -192,7 +248,16 @@ function Navigation({ theme, onToggleTheme, menuOpen, onToggleMenu }) {
         </div>
       </div>
 
-      <div className={`mobile-nav${menuOpen ? ' is-open' : ''}`} id="mobile-nav">
+      <div
+        ref={mobileNavRef}
+        className={`mobile-nav${menuOpen ? ' is-open' : ''}`}
+        id="mobile-nav"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Mobile navigation"
+        aria-hidden={!menuOpen}
+        inert={!menuOpen}
+      >
         {NAV_LINKS.map((link, index) => (
           <a key={link.href} href={link.href} className="mobile-nav-link" onClick={() => onToggleMenu(false)}>
             <span className="hud-label mobile-nav-num">0{index + 1}</span>
@@ -223,37 +288,54 @@ function ScrollRuler() {
   const trackRef = useRef(null);
   const needleRef = useRef(null);
   const readoutRef = useRef(null);
-  const [units, setUnits] = useState(80);
+  const metricsRef = useRef({ maxScroll: 1, travel: 500 });
+  const [units, setUnits] = useState(60);
 
   useEffect(() => {
-    const measure = () => {
-      const next = Math.ceil(document.documentElement.scrollHeight / RULER_UNIT) + 2;
-      setUnits((prev) => (prev === next ? prev : next));
-    };
-    measure();
-    window.addEventListener('resize', measure);
-    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
-    if (observer) observer.observe(document.body);
+    let rafId = 0;
 
-    let raf;
-    const tick = () => {
+    const updatePositions = () => {
+      rafId = 0;
       const y = window.scrollY;
-      const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-      const progress = Math.min(1, Math.max(0, y / max));
-      const navH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--nav-h')) || 48;
-      if (trackRef.current) trackRef.current.style.transform = `translate3d(0, ${-y}px, 0)`;
+      const { maxScroll, travel } = metricsRef.current;
+      const progress = Math.min(1, Math.max(0, y / maxScroll));
+      if (trackRef.current) {
+        trackRef.current.style.transform = `translate3d(0, ${-y}px, 0)`;
+      }
       if (needleRef.current) {
-        needleRef.current.style.transform = `translate3d(0, ${progress * (window.innerHeight - navH - 96)}px, 0)`;
+        needleRef.current.style.transform = `translate3d(0, ${progress * travel}px, 0)`;
       }
       if (readoutRef.current) {
         readoutRef.current.textContent = `${String(Math.round(progress * 100)).padStart(3, '0')}%`;
       }
-      raf = window.requestAnimationFrame(tick);
     };
-    raf = window.requestAnimationFrame(tick);
+
+    const measure = () => {
+      const docHeight = document.documentElement.scrollHeight;
+      const winHeight = window.innerHeight;
+      const navH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--nav-h')) || 48;
+      metricsRef.current = {
+        maxScroll: Math.max(1, docHeight - winHeight),
+        travel: Math.max(0, winHeight - navH - 96),
+      };
+      const next = Math.ceil(docHeight / RULER_UNIT) + 2;
+      setUnits((prev) => (prev === next ? prev : next));
+      updatePositions();
+    };
+
+    const onScroll = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(updatePositions);
+    };
+
+    measure();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', measure, { passive: true });
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    if (observer) observer.observe(document.body);
 
     return () => {
-      window.cancelAnimationFrame(raf);
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', measure);
       if (observer) observer.disconnect();
     };
@@ -285,28 +367,15 @@ function ScrollRuler() {
 /* ------------------------------------------------------------------ */
 
 const DOCK_SECTIONS = [
-  { id: 'toolchain', name: 'Toolchain', short: 'Toolchain' },
-  { id: 'projects', name: 'The lineup', short: 'Lineup' },
+  { id: 'projects', name: 'Projects', short: 'Projects' },
   { id: 'skills', name: 'Skills', short: 'Skills' },
-  { id: 'principles', name: 'Principles', short: 'Principles' },
   { id: 'about', name: 'About', short: 'About' },
   { id: 'contact', name: 'Contact', short: 'Contact' },
 ];
 
-function PlainLetters({ text, cls }) {
-  return text.split('').map((char, i) =>
-    char === ' ' ? (
-      <span key={`p-${i}`} className="fl-space" aria-hidden="true">&nbsp;</span>
-    ) : (
-      <span key={`${char}-${i}`} className={cls} aria-hidden="true">{char}</span>
-    )
-  );
-}
-
 function DockChrome() {
   const [activeId, setActiveId] = useState(null);
-  const prevIdRef = useRef(null);
-  const railMemory = useRef(null);
+  const [docked, setDocked] = useState(false);
 
   useEffect(() => {
     let raf = 0;
@@ -319,13 +388,15 @@ function DockChrome() {
         if (el && el.getBoundingClientRect().top <= line) found = item.id;
       });
       setActiveId((prev) => (prev === found ? prev : found));
+      const isDocked = window.scrollY > window.innerHeight * 0.45;
+      setDocked((prev) => (prev === isDocked ? prev : isDocked));
     };
     const onScroll = () => {
       if (!raf) raf = window.requestAnimationFrame(compute);
     };
     compute();
     window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onScroll);
+    window.addEventListener('resize', onScroll, { passive: true });
     return () => {
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onScroll);
@@ -335,202 +406,12 @@ function DockChrome() {
 
   const active = DOCK_SECTIONS.find((item) => item.id === activeId) || null;
 
-  useLayoutEffect(() => {
-    const prevId = prevIdRef.current;
-    prevIdRef.current = activeId;
-    const prevMemory = railMemory.current;
-
-    const rail = Array.from(document.querySelectorAll('.rail-label .rl'));
-    const corner = Array.from(document.querySelectorAll('.dock-section .cl'));
-    const centre = (el) => {
-      const r = el.getBoundingClientRect();
-      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-    };
-
-    if (activeId && rail.length) {
-      const cs = getComputedStyle(rail[0]);
-      railMemory.current = {
-        id: activeId,
-        font: {
-          family: cs.fontFamily,
-          weight: cs.fontWeight,
-          stretch: cs.fontStretch,
-          size: parseFloat(cs.fontSize) || 27,
-          spacing: cs.letterSpacing,
-        },
-        letters: rail.map((el) => ({ char: el.textContent, ...centre(el) })),
-      };
-    } else {
-      railMemory.current = null;
-    }
-
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const wide = window.matchMedia('(min-width: 1081px)').matches;
-    if (!wide || reduced) {
-      rail.forEach((el) => { el.style.opacity = '1'; });
-      return undefined;
-    }
-
-    const ghosts = [];
-    const animations = [];
-    const restore = [];
-    const timers = [];
-
-    const makeGhost = (char, font) => {
-      const g = document.createElement('span');
-      g.textContent = char.toUpperCase();
-      g.setAttribute('aria-hidden', 'true');
-      g.style.cssText =
-        'position:fixed;left:0;top:0;margin:0;z-index:95;pointer-events:none;' +
-        'white-space:pre;line-height:1;will-change:transform;opacity:0;' +
-        `color:var(--ink-strong);font-family:${font.family};font-weight:${font.weight};` +
-        `font-stretch:${font.stretch};font-size:${font.size}px;letter-spacing:${font.spacing};`;
-      document.body.appendChild(g);
-      ghosts.push(g);
-      return g;
-    };
-
-    const fly = (ghost, from, to, o) => {
-      const gw = ghost.offsetWidth;
-      const gh = ghost.offsetHeight;
-      const at = (p, rot, sc) =>
-        `translate(${p.x - gw / 2}px, ${p.y - gh / 2}px) rotate(${rot}deg) scale(${sc})`;
-      const mid = { x: (from.x + to.x) / 2 - 90, y: (from.y + to.y) / 2 };
-      const animation = ghost.animate(
-        [
-          { transform: at(from, o.fromRot, o.fromScale), opacity: 0 },
-          { opacity: 1, offset: 0.1 },
-          { transform: at(mid, (o.fromRot + o.toRot) / 2 + o.jitter, 1), offset: 0.5 },
-          { transform: at(to, o.toRot, o.toScale), opacity: 1 },
-        ],
-        {
-          duration: o.duration,
-          delay: o.delay,
-          easing: 'cubic-bezier(0.33, 0, 0.2, 1)',
-          fill: 'both',
-        }
-      );
-      animation.onfinish = () => {
-        ghost.remove();
-        if (o.done) o.done();
-      };
-      animations.push(animation);
-    };
-
-    /* 1 + 2: new section */
-    if (activeId && rail.length) {
-      const font = railMemory.current.font;
-      const listLetters = Array.from(
-        document.querySelectorAll(`.side-nav a[data-sec="${activeId}"] .sl`)
-      );
-
-      if (listLetters.length === rail.length) {
-        const n = rail.length;
-        const listSize = parseFloat(getComputedStyle(listLetters[0]).fontSize) || font.size;
-        rail.forEach((el) => { el.style.opacity = '0'; restore.push(el); });
-
-        rail.forEach((el, i) => {
-          const delay = (n - 1 - i) * 55; /* last letter leads */
-          fly(makeGhost(el.textContent, font), centre(listLetters[i]), centre(el), {
-            delay,
-            duration: 1100,
-            fromRot: 0,
-            toRot: -90,
-            fromScale: listSize / font.size,
-            toScale: 1,
-            jitter: (i % 2 ? 1 : -1) * 32,
-            done: () => { el.style.opacity = '1'; },
-          });
-        });
-
-        /* the end of the name lifts off the rail into the corner */
-        const offset = n - corner.length;
-        corner.forEach((letter, j) => {
-          const idx = Math.min(n - 1, Math.max(0, offset + j));
-          const source = rail[idx];
-          const a = centre(source);
-          const b = letter.getBoundingClientRect();
-          const dx = a.x - (b.left + b.width / 2);
-          const dy = a.y - (b.top + b.height / 2);
-          const delay = (n - 1 - idx) * 55 + 950 + (corner.length - 1 - j) * 70;
-          const spin = j % 2 === 0 ? -1 : 1;
-
-          animations.push(
-            letter.animate(
-              [
-                { transform: `translate(${dx}px, ${dy}px) rotate(${spin * 70}deg) scale(0.55)`, opacity: 0 },
-                { opacity: 1, offset: 0.12 },
-                {
-                  transform: `translate(${dx * 0.45 - 70}px, ${dy * 0.45}px) rotate(${-spin * 28}deg) scale(0.92)`,
-                  offset: 0.55,
-                },
-                { transform: 'translate(0px, 0px) rotate(0deg) scale(1)', opacity: 1 },
-              ],
-              { duration: 1150, delay, easing: 'cubic-bezier(0.16, 1, 0.3, 1)', fill: 'both' }
-            )
-          );
-          animations.push(
-            source.animate(
-              [{ opacity: 1 }, { opacity: 0, offset: 0.02 }, { opacity: 0, offset: 0.8 }, { opacity: 1 }],
-              { duration: 1900, delay, fill: 'forwards' }
-            )
-          );
-        });
-      } else {
-        rail.forEach((el) => { el.style.opacity = '1'; });
-      }
-    }
-
-    /* 3: previous section's letters fall back into the list */
-    if (prevId && prevMemory && prevMemory.id === prevId) {
-      const targets = Array.from(
-        document.querySelectorAll(`.side-nav a[data-sec="${prevId}"] .sl`)
-      );
-      if (targets.length === prevMemory.letters.length) {
-        const listSize = parseFloat(getComputedStyle(targets[0]).fontSize) || prevMemory.font.size;
-        targets.forEach((el) => { el.style.opacity = '0'; restore.push(el); });
-
-        prevMemory.letters.forEach((L, i) => {
-          fly(makeGhost(L.char, prevMemory.font), { x: L.x, y: L.y }, centre(targets[i]), {
-            delay: i * 45,
-            duration: 1000,
-            fromRot: -90,
-            toRot: 0,
-            fromScale: 1,
-            toScale: listSize / prevMemory.font.size,
-            jitter: (i % 2 ? -1 : 1) * 32,
-            done: () => { targets[i].style.opacity = '1'; },
-          });
-        });
-      }
-    }
-
-    return () => {
-      timers.forEach((t) => window.clearTimeout(t));
-      animations.forEach((animation) => animation.cancel());
-      ghosts.forEach((g) => g.remove());
-      restore.forEach((el) => { el.style.opacity = '1'; });
-    };
-  }, [activeId]);
-
   return (
     <>
-      <a href="#top" className="dock-mark" aria-label="Mukesh Joshi, back to top">
-        <span className="dock-mark-word" aria-hidden="true">
-          {WORDMARK.split('').map((char, index) =>
-            char === ' ' ? (
-              <span key={`ds-${index}`} className="dm-space">&nbsp;</span>
-            ) : (
-              <span key={`d-${char}-${index}`} className="dm-letter">{char}</span>
-            )
-          )}
-        </span>
+      <a href="#top" className={`dock-mark${docked ? ' is-on' : ''}`} aria-label="Mukesh Joshi, back to top">
+        <span className="dock-mark-word" aria-hidden="true">{WORDMARK}</span>
         <span className={`dock-section${active ? ' is-visible' : ''}`} aria-hidden="true">
-          {active ? (
-            <span key={active.id} className="fl-run">
-              <PlainLetters text={active.short} cls="cl" />
-            </span>
-          ) : null}
+          {active ? active.short : null}
         </span>
       </a>
 
@@ -539,21 +420,15 @@ function DockChrome() {
           <a
             key={item.id}
             href={`#${item.id}`}
-            data-sec={item.id}
             className={item.id === activeId ? 'is-active' : undefined}
-            aria-label={item.name}
           >
-            <PlainLetters text={item.name} cls="sl" />
+            {item.name}
           </a>
         ))}
       </nav>
 
       <span className={`rail-label${active ? ' is-visible' : ''}`} aria-hidden="true">
-        {active ? (
-          <span key={active.id} className="fl-run">
-            <PlainLetters text={active.name} cls="rl" />
-          </span>
-        ) : null}
+        {active ? active.name : null}
       </span>
     </>
   );
@@ -577,65 +452,29 @@ function Hero() {
         <div className="hero-center">
           <p className="hero-badge hud-label">
             <i aria-hidden="true" />
-            Open to 2026 internships
+            Software Developer · Open to 2027 internships
           </p>
 
-          <h1 className="hero-wordmark" aria-label="Mukesh Joshi">
-            {WORDMARK.split('').map((char, index) =>
-              char === ' ' ? (
-                <span key={`space-${index}`} className="wm-letter wm-letter--space" aria-hidden="true">
-                  &nbsp;
-                </span>
-              ) : (
-                <span key={`${char}-${index}`} className="wm-letter" aria-hidden="true">
-                  {char}
-                </span>
-              )
-            )}
-          </h1>
+          <h1 className="hero-wordmark">{WORDMARK}</h1>
 
           <h2 className="hero-title display">
-            Production systems. <em>Built the hard way.</em>
+            I build full-stack web apps with <em>FastAPI and React.</em>
           </h2>
 
           <p className="hero-lede">
-            I build layered FastAPI backends, multi-tenant PostgreSQL platforms, and
-            explainable AI matching systems — paired with considered React interfaces.
+            BCA (Hons) student at Ganpat University building relational backends with Python,
+            FastAPI, and PostgreSQL, paired with clean React interfaces.
           </p>
 
           <div className="hero-actions">
-            <a href={RESUME_URL} target="_blank" rel="noopener noreferrer" className="btn btn--solid">
-              <IconDownload />
-              Download résumé
-            </a>
-            <a href="#projects" className="btn btn--outline">
-              Explore projects
+            <a href="#projects" className="btn btn--solid">
+              View projects
               <IconArrowRight />
             </a>
-          </div>
-
-          <p className="hero-meta hud-label">
-            Gujarat, India · IST / UTC+5:30 · Remote or hybrid
-          </p>
-
-          <p className="hero-inline">
-            Looking for case studies and source?{' '}
-            <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer">
-              See the GitHub profile <IconArrowUpRight />
+            <a href={RESUME_URL} target="_blank" rel="noopener noreferrer" className="btn btn--outline">
+              <IconDownload />
+              Résumé
             </a>
-          </p>
-
-          <div className="hero-trust hud-label">
-            <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer">
-              <IconGitHub />
-              Open source on GitHub
-            </a>
-            <span>Python</span>
-            <span>FastAPI</span>
-            <span>PostgreSQL</span>
-            <span>React</span>
-            <span>ChromaDB</span>
-            <span>Docker</span>
           </div>
         </div>
 
@@ -649,77 +488,106 @@ function Hero() {
 }
 
 /* ------------------------------------------------------------------ */
-/* Metrics                                                             */
-/* ------------------------------------------------------------------ */
-
-const METRICS = [
-  { value: 'Python & FastAPI', label: 'Layered backend architecture' },
-  { value: 'Hybrid Matching', label: 'TF-IDF & keyword algorithms' },
-  { value: '4-Tier', label: 'Multi-tenant RBAC & JWT' },
-  { value: 'Open', label: 'Internships & entry-level roles' },
-];
-
-function MetricsStrip() {
-  return (
-    <div className="metrics-strip">
-      {METRICS.map((metric, index) => (
-        <div className="metric" key={metric.label}>
-          <span className="hud-label metric-index">0{index + 1}</span>
-          <span className="metric-value display">{metric.value}</span>
-          <span className="metric-label">{metric.label}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------ */
 /* Projects                                                            */
 /* ------------------------------------------------------------------ */
 
 const PROJECTS = [
   {
     index: '01',
-    category: 'AI & Recruiter Decision Support',
+    category: 'Resume Screening Web App',
     name: 'SmartATS',
-    status: 'Explainable Hybrid Matching',
-    summary:
-      'AI-powered resume screening platform combining deterministic keyword extraction with TF-IDF lexical cosine similarity and candidate skill gap diagnostics. Features PyMuPDF text ingestion, Tesseract OCR fallback, SHA-256 duplicate detection, side-by-side technical skill comparison, and automated benchmark evaluation (NDCG@3: 1.000, F1: 98.8%).',
-    tech: ['FastAPI', 'Python 3.11+', 'React 19', 'Scikit-Learn', 'PyMuPDF', 'Tailwind CSS'],
-    link: 'https://github.com/joshimukesh-15/SmartATS',
-    linkLabel: 'View code',
+    status: 'Completed',
+    // TODO: Add screenshot path (16:10), e.g. '/screenshots/smartats.png'
+    screenshot: '',
+    // TODO: Add deployed live demo URL when hosted
+    liveUrl: '',
+    codeUrl: 'https://github.com/joshimukesh-15/SmartATS',
+    problem:
+      'Manual resume review against job descriptions is slow and inconsistent, and simple keyword searches miss skill overlap context.',
+    built:
+      'A FastAPI and React web app that extracts PDF resume text, compares candidate profiles against job descriptions using keyword matching and TF-IDF similarity, and displays matched vs. missing skills side by side.',
+    role:
+      'Solo developer — designed the backend endpoints, text extraction and matching pipeline, and the React comparison interface.',
+    tech: ['Python', 'FastAPI', 'React.js', 'Tailwind CSS'],
   },
   {
     index: '02',
-    category: 'Inventory & orders',
+    category: 'Inventory & Order Management',
     name: 'FlowStock',
-    status: 'Active development',
-    summary:
-      'Full-stack SaaS platform managing inventory lifecycles, sales and purchase orders, shipments, and invoicing. A strict three-tier backend (API routers, domain services, PostgreSQL data access) paired with a responsive React and Tailwind dashboard.',
-    tech: ['Python', 'FastAPI', 'PostgreSQL', 'React.js', 'WebSockets'],
-    link: 'https://github.com/joshimukesh-15/FlowStock',
-    linkLabel: 'View code',
+    status: 'In progress',
+    // TODO: Add screenshot path (16:10), e.g. '/screenshots/flowstock.png'
+    screenshot: '',
+    // TODO: Add deployed live demo URL when hosted
+    liveUrl: '',
+    codeUrl: 'https://github.com/joshimukesh-15/FlowStock',
+    problem:
+      'Small multi-branch teams need separate workspace data for tracking stock levels, purchase orders, sales orders, and invoices in one system.',
+    built:
+      'A multi-tenant full-stack application with separated FastAPI routers, service logic, and PostgreSQL tables, paired with a React dashboard for stock, orders, and invoicing.',
+    role:
+      'Solo developer — modelled the PostgreSQL schema, implemented backend API routes and role checks, and built the frontend views.',
+    tech: ['Python', 'FastAPI', 'PostgreSQL', 'React.js', 'Tailwind CSS'],
   },
 ];
 
-function ProjectCard({ project }) {
+function ProjectCard({ project, index }) {
+  const isReversed = index % 2 === 1;
+
   return (
-    <article className="project-card" data-reveal>
+    <article
+      className={`project-card${isReversed ? ' project-card--reverse' : ''}`}
+      data-reveal
+    >
+      <div className="project-media">
+        {project.screenshot ? (
+          <img
+            src={project.screenshot}
+            alt={`${project.name} application interface`}
+            className="project-screenshot"
+            loading="lazy"
+          />
+        ) : (
+          <div className="project-placeholder" aria-label={`${project.name} 16:10 screenshot placeholder`}>
+            <div className="project-placeholder-bar">
+              <span className="hud-label">{project.index} / {project.name}</span>
+              <span className="hud-label">16:10 Frame</span>
+            </div>
+            <div className="project-placeholder-body">
+              <span className="hud-label project-placeholder-tag">TODO: Add screenshot</span>
+              <p className="project-placeholder-hint">
+                Drop a 16:10 preview image in <code>public/</code> and set <code>screenshot</code> in <code>PROJECTS</code>.
+              </p>
+            </div>
+          </div>
+        )}
+      </div>
+
       <div className="project-copy">
         <div className="project-topline">
           <span className="hud-label project-index">{project.index}</span>
           <span className="hud-label project-category">{project.category}</span>
-        </div>
-
-        <div className="project-title-row">
-          <h3 className="project-name display">{project.name}</h3>
           <span className="project-status hud-label">
             <i aria-hidden="true" />
             {project.status}
           </span>
         </div>
 
-        <p className="project-summary">{project.summary}</p>
+        <h3 className="project-name display">{project.name}</h3>
+
+        <dl className="project-breakdown">
+          <div className="project-detail">
+            <dt className="hud-label">Problem</dt>
+            <dd>{project.problem}</dd>
+          </div>
+          <div className="project-detail">
+            <dt className="hud-label">What I built</dt>
+            <dd>{project.built}</dd>
+          </div>
+          <div className="project-detail">
+            <dt className="hud-label">My role</dt>
+            <dd>{project.role}</dd>
+          </div>
+        </dl>
 
         <ul className="project-tech">
           {project.tech.map((item) => (
@@ -728,12 +596,18 @@ function ProjectCard({ project }) {
         </ul>
 
         <div className="project-actions">
-          <a href={project.link} target="_blank" rel="noopener noreferrer" className="text-link">
-            {project.linkLabel}
-            <IconArrowUpRight />
-          </a>
-          <a href={`${GITHUB_URL}?tab=repositories`} target="_blank" rel="noopener noreferrer" className="text-link text-link--muted">
-            All repositories
+          {project.liveUrl ? (
+            <a href={project.liveUrl} target="_blank" rel="noopener noreferrer" className="btn btn--solid">
+              Live demo
+              <IconArrowUpRight />
+            </a>
+          ) : (
+            <span className="project-demo-todo hud-label" title="TODO: Add live demo URL in PROJECTS">
+              Live demo · TODO
+            </span>
+          )}
+          <a href={project.codeUrl} target="_blank" rel="noopener noreferrer" className="text-link">
+            Code
             <IconArrowUpRight />
           </a>
         </div>
@@ -742,120 +616,25 @@ function ProjectCard({ project }) {
   );
 }
 
-function ToolchainSection() {
-  const [copied, setCopied] = useState(false);
-
-  const copyLink = () => {
-    const done = () => {
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    };
-    if (navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(window.location.href).then(done).catch(() => {});
-    }
-  };
-
-  return (
-    <section id="toolchain" className="section">
-      <div className="wrap">
-        <SectionHeader num="01" name="Toolchain" meta="Eight tools · Open source · Production tested" />
-
-        <div className="tool-split">
-          <div className="tool-copy" data-reveal>
-            <h2 className="display section-title">
-              Eight tools. <em>One craft.</em>
-            </h2>
-            <p className="section-lede">
-              Python and FastAPI on the backend, PostgreSQL and ChromaDB underneath, React on
-              the front, Docker packaging every build. The same stack runs both builds
-              below, written from the schema up and open source on GitHub.
-            </p>
-            <div className="section-actions">
-              <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" className="btn btn--solid">
-                <IconGitHub />
-                Browse on GitHub
-              </a>
-              <a href={`mailto:${EMAIL}`} className="btn btn--outline">
-                <IconMail />
-                Get in touch
-              </a>
-            </div>
-          </div>
-
-          <div className="tool-strip" data-reveal>
-            {GALAXY_TILES.map((tile) => (
-              <a
-                key={tile.id}
-                className="tool-chip"
-                href="#projects"
-                style={{
-                  '--tile-a': tile.colors[0],
-                  '--tile-b': tile.colors[1],
-                  '--tile-shadow': tile.shadowColor,
-                }}
-              >
-                <span className="tool-icon" aria-hidden="true">{tile.name.charAt(0)}</span>
-                <span className="tool-name">{tile.name}</span>
-              </a>
-            ))}
-          </div>
-        </div>
-
-        <div className="share-row hud-label" data-reveal>
-          <span>Share</span>
-          <button type="button" onClick={copyLink}>{copied ? 'Copied' : 'Copy link'}</button>
-          <a
-            href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent('https://mukeshjoshi.vercel.app/')}`}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            LinkedIn
-          </a>
-          <a
-            href={`https://x.com/intent/post?url=${encodeURIComponent('https://mukeshjoshi.vercel.app/')}`}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            X
-          </a>
-        </div>
-      </div>
-    </section>
-  );
-}
-
 function ProjectsSection() {
   return (
     <section id="projects" className="section">
       <div className="wrap">
-        <SectionHeader num="02" name="The lineup" meta="Explainable AI & production architecture" />
+        <SectionHeader num="01" name="Projects" meta="Selected case studies" />
 
         <div className="section-head" data-reveal>
           <h2 className="display section-title">
-            Two builds. <em>One craft.</em>
+            Featured <em>Projects.</em>
           </h2>
           <p className="section-lede">
-            Candidate matching engines, tenant isolation, live sockets — written from the schema up.
-            Open source on GitHub, free to read, fork, and build on.
+            Full-stack applications built from database schema to React UI, with source
+            code open on GitHub.
           </p>
         </div>
 
-        <div className="section-actions" data-reveal>
-          <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" className="btn btn--solid">
-            <IconGitHub />
-            Browse on GitHub
-          </a>
-          <a href={RESUME_URL} target="_blank" rel="noopener noreferrer" className="btn btn--outline">
-            <IconDownload />
-            Download résumé
-          </a>
-        </div>
-
-        <p className="lineup-lead hud-label" data-reveal>Pick a build to explore</p>
-
         <div className="project-lineup">
-          {PROJECTS.map((project) => (
-            <ProjectCard key={project.name} project={project} />
+          {PROJECTS.map((project, index) => (
+            <ProjectCard key={project.name} project={project} index={index} />
           ))}
         </div>
       </div>
@@ -870,40 +649,32 @@ function ProjectsSection() {
 const SKILL_DOMAINS = [
   {
     id: 'backend',
-    category: 'Backend & data architecture',
-    meta: 'Layered domain services & multi-tenancy',
-    skills: ['Python 3.12+', 'FastAPI', 'PostgreSQL', 'RESTful APIs', 'WebSockets', 'JWT & 4-tier RBAC', 'SQLAlchemy / Alembic', 'Pydantic v2'],
-    highlight: 'Clean API router, domain service, and repository separation with strict schema migrations.',
+    category: 'Backend & Databases',
+    meta: 'APIs & relational data',
+    skills: ['Python', 'FastAPI', 'PostgreSQL'],
+    highlight: 'Building REST APIs, request validation, and relational database schemas.',
   },
   {
-    id: 'ai',
-    category: 'AI & NLP matching systems',
-    meta: 'Deterministic & vector matching pipelines',
-    skills: ['Scikit-Learn', 'TF-IDF & Cosine Similarity', 'PyMuPDF & Tesseract OCR', 'ChromaDB', 'Keyword Extraction', 'Skill Gap Diagnostics', 'Explainable AI'],
-    highlight: 'Deterministic skill extraction and similarity scoring that keep candidate rankings transparent and auditable.',
+    id: 'frontend',
+    category: 'Frontend Development',
+    meta: 'Interfaces & styling',
+    skills: ['React.js', 'JavaScript (ES6+)', 'HTML5', 'CSS', 'Tailwind CSS', 'Bootstrap'],
+    highlight: 'Component-driven interfaces with responsive layouts and clean CSS architecture.',
   },
   {
-    id: 'languages',
-    category: 'Languages & concurrency',
-    meta: 'System & concurrent programming',
-    skills: ['Python (asyncio)', 'JavaScript (ES6+)', 'SQL (PostgreSQL / relational)', 'TypeScript', 'HTML5 & modern CSS'],
-    highlight: 'Strict typing, asynchronous concurrency, and optimized relational data modelling.',
-  },
-  {
-    id: 'frontend-tools',
-    category: 'Frontend & infrastructure',
-    meta: 'Reactive interfaces & containerization',
-    skills: ['React.js', 'Tailwind CSS', 'Docker', 'Git & GitHub', 'VS Code', 'Linux CLI', 'Postman API testing'],
-    highlight: 'Responsive component-driven UI with considered motion and containerized deployment.',
+    id: 'workflow',
+    category: 'Version Control',
+    meta: 'Collaboration & workflow',
+    skills: ['Git & GitHub'],
+    highlight: 'Branching, pull requests, and maintaining readable project repositories.',
   },
 ];
 
 const SKILL_FILTERS = [
-  { id: 'all', label: 'All domains' },
-  { id: 'backend', label: 'Backend & data' },
-  { id: 'ai', label: 'AI & retrieval' },
-  { id: 'languages', label: 'Languages' },
-  { id: 'frontend-tools', label: 'Infra & tools' },
+  { id: 'all', label: 'All skills' },
+  { id: 'backend', label: 'Backend & DB' },
+  { id: 'frontend', label: 'Frontend' },
+  { id: 'workflow', label: 'Version control' },
 ];
 
 function SkillsSection() {
@@ -916,15 +687,14 @@ function SkillsSection() {
   return (
     <section id="skills" className="section section--tint">
       <div className="wrap">
-        <SectionHeader num="03" name="Skills" meta="Engineering matrix & core toolkit" />
+        <SectionHeader num="02" name="Skills" meta="Core technologies" />
 
         <div className="section-head" data-reveal>
           <h2 className="display section-title">
-            Pick a domain. <em>See the toolkit.</em>
+            Core <em>Toolkit.</em>
           </h2>
           <p className="section-lede">
-            Four disciplines, one working method: define the schema, guard the edge,
-            retrieve before answering, then ship small and observe.
+            The languages, frameworks, and tools I actively use in my coursework and projects.
           </p>
         </div>
 
@@ -943,7 +713,7 @@ function SkillsSection() {
           ))}
         </div>
 
-        <div className="skill-grid">
+        <div className="skill-grid" data-count={filteredDomains.length}>
           {filteredDomains.map((domain) => (
             <article className="skill-card" key={domain.id} data-reveal>
               <div className="skill-card-top">
@@ -966,83 +736,56 @@ function SkillsSection() {
 }
 
 /* ------------------------------------------------------------------ */
-/* Principles                                                          */
-/* ------------------------------------------------------------------ */
-
-const BUILD_PRINCIPLES = [
-  { n: '01', title: 'Layer cleanly', body: 'API routers, domain services, and data-access objects stay in separate files — no logic bleeds across layers.' },
-  { n: '02', title: 'Schema first', body: 'Every feature starts with the database schema and migration, not the endpoint, so the data model drives the API.' },
-  { n: '03', title: 'Contracts over docs', body: "FastAPI's OpenAPI output is the source of truth; frontend types are generated from it, not written by hand." },
-  { n: '04', title: 'Guard the edge', body: 'Auth, tenant scoping, and rate-limiting run as middleware before any handler sees the request.' },
-  { n: '05', title: 'Explain, do not guess', body: 'AI systems produce transparent mathematical justifications and diagnostic breakdowns — no black-box scoring or ungrounded claims.' },
-  { n: '06', title: 'Ship small, observe', body: 'Each feature lands with a log statement, a Postman test, and a clear rollback path before the next one starts.' },
-];
-
-function PrinciplesSection() {
-  return (
-    <section id="principles" className="section">
-      <div className="wrap">
-        <SectionHeader num="04" name="Principles" meta="Shared by every build" />
-
-        <div className="section-head" data-reveal>
-          <h2 className="display section-title">
-            Built the <em>hard way.</em>
-          </h2>
-          <p className="section-lede">
-            Every project is held to the same rules. They cost a little more up front
-            and save considerably more later.
-          </p>
-        </div>
-
-        <ol className="principle-list">
-          {BUILD_PRINCIPLES.map((principle) => (
-            <li className="principle-row" key={principle.n} data-reveal>
-              <span className="hud-label principle-index">{principle.n}</span>
-              <h3 className="principle-title display">{principle.title}</h3>
-              <p className="principle-body">{principle.body}</p>
-            </li>
-          ))}
-        </ol>
-      </div>
-    </section>
-  );
-}
-
-/* ------------------------------------------------------------------ */
 /* About                                                               */
 /* ------------------------------------------------------------------ */
 
 const ABOUT_FACTS = [
-  { key: 'Focus', value: 'Backend, full-stack & AI systems' },
-  { key: 'Core stack', value: 'Python · FastAPI · React · PostgreSQL' },
+  { key: 'Role', value: 'Software Developer (Student)' },
+  { key: 'Core stack', value: 'Python · FastAPI · PostgreSQL · React' },
   { key: 'Education', value: 'BCA (Hons) · Ganpat University (2028)' },
   { key: 'Location', value: 'Gujarat, India' },
   { key: 'Languages', value: 'English · Hindi · Gujarati' },
-  { key: 'Status', value: 'Open to software engineering internships' },
+  { key: 'Status', value: 'Open to 2027 software developer internships' },
+];
+
+const CERTIFICATIONS = [
+  {
+    date: 'April 2026',
+    name: 'Data Science Essentials with Python',
+    org: 'Cisco Networking Academy',
+    // TODO: Add Credly / Cisco verification URL
+    credentialUrl: '',
+  },
+  {
+    date: 'February 2026',
+    name: 'Introduction to Data Science',
+    org: 'Cisco Networking Academy',
+    // TODO: Add Credly / Cisco verification URL
+    credentialUrl: '',
+  },
 ];
 
 function AboutSection() {
   return (
-    <section id="about" className="section section--tint">
+    <section id="about" className="section">
       <div className="wrap">
-        <SectionHeader num="05" name="About" meta="Engineering profile & background" />
+        <SectionHeader num="03" name="About" meta="Profile, education & certifications" />
 
         <div className="about-grid">
           <div className="about-copy" data-reveal>
             <h2 className="display section-title about-title">
-              Beyond <em>basic CRUD.</em>
+              About <em>me.</em>
             </h2>
             <p>
-              I build production-style backends and full-stack applications with clean
-              API, service, and data-access separation in <b>FastAPI</b>, relational
-              schema design in <b>PostgreSQL</b>, and interactive interfaces in <b>React</b>.
+              I am a BCA (Hons) student at Ganpat University focused on full-stack web
+              development. I enjoy structuring clear REST backends with <b>Python</b>,{' '}
+              <b>FastAPI</b>, and <b>PostgreSQL</b> alongside responsive interfaces in{' '}
+              <b>React</b>.
             </p>
             <p>
-              Recently I engineered <b>SmartATS</b> — an AI-powered resume screening and
-              explainable hybrid matching system combining deterministic keyword extraction
-              with TF-IDF cosine similarity and candidate skill gap diagnostics — and I am
-              actively developing <b>FlowStock</b>, a multi-tenant inventory system with real-time
-              WebSocket alerts.
+              My recent projects include <b>SmartATS</b>, a resume screening and skill matching
+              app, and <b>FlowStock</b>, a multi-tenant inventory and order management
+              application.
             </p>
             <div className="about-links">
               <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" className="text-link">
@@ -1063,48 +806,8 @@ function AboutSection() {
             ))}
           </dl>
         </div>
-      </div>
-    </section>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* Background                                                          */
-/* ------------------------------------------------------------------ */
-
-function BackgroundSection() {
-  return (
-    <section id="background" className="section">
-      <div className="wrap">
-        <SectionHeader num="06" name="Background" meta="Credentials & academic timeline" />
 
         <div className="background-grid">
-          <div className="background-col" data-reveal>
-            <h3 className="background-heading hud-label">Certifications</h3>
-            <div className="cert-card">
-              <span className="hud-label cert-date">April 2026</span>
-              <h4 className="cert-name display">Data Science Essentials with Python</h4>
-              <p className="cert-org">Cisco Networking Academy</p>
-              <div className="cert-foot">
-                <span className="hud-label cert-badge"><i aria-hidden="true" /> Certified</span>
-                <a href={LINKEDIN_URL} target="_blank" rel="noopener noreferrer" className="text-link text-link--muted">
-                  Verify <IconArrowUpRight />
-                </a>
-              </div>
-            </div>
-            <div className="cert-card">
-              <span className="hud-label cert-date">February 2026</span>
-              <h4 className="cert-name display">Introduction to Data Science</h4>
-              <p className="cert-org">Cisco Networking Academy</p>
-              <div className="cert-foot">
-                <span className="hud-label cert-badge"><i aria-hidden="true" /> Certified</span>
-                <a href={LINKEDIN_URL} target="_blank" rel="noopener noreferrer" className="text-link text-link--muted">
-                  Verify <IconArrowUpRight />
-                </a>
-              </div>
-            </div>
-          </div>
-
           <div className="background-col" data-reveal>
             <h3 className="background-heading hud-label">Education</h3>
             <div className="edu-card">
@@ -1116,14 +819,37 @@ function BackgroundSection() {
               <p className="edu-org">Ganpat University · BCA (Hons)</p>
               <p className="edu-copy">
                 Coursework across data structures, relational databases, operating systems,
-                and applied data science, with a focus on production backend engineering.
+                and web development.
               </p>
             </div>
 
             <div className="background-note">
               <span className="hud-label">Currently</span>
-              <p>Building FlowStock and preparing for 2026 software engineering internships.</p>
+              <p>Developing FlowStock and preparing for 2027 software developer internships.</p>
             </div>
+          </div>
+
+          <div className="background-col" data-reveal>
+            <h3 className="background-heading hud-label">Certifications</h3>
+            {CERTIFICATIONS.map((cert) => (
+              <div className="cert-card" key={cert.name}>
+                <span className="hud-label cert-date">{cert.date}</span>
+                <h4 className="cert-name display">{cert.name}</h4>
+                <p className="cert-org">{cert.org}</p>
+                <div className="cert-foot">
+                  <span className="hud-label cert-badge"><i aria-hidden="true" /> Certified</span>
+                  {cert.credentialUrl ? (
+                    <a href={cert.credentialUrl} target="_blank" rel="noopener noreferrer" className="text-link text-link--muted">
+                      Verify <IconArrowUpRight />
+                    </a>
+                  ) : (
+                    <span className="hud-label cert-todo" title="TODO: Add credential URL in CERTIFICATIONS">
+                      Verify · TODO
+                    </span>
+                  )}
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       </div>
@@ -1139,16 +865,16 @@ function ContactSection({ onCopyEmail }) {
   return (
     <section id="contact" className="section section--contact">
       <div className="wrap">
-        <SectionHeader num="07" name="Contact" meta="Dispatch & direct inquiry" />
+        <SectionHeader num="04" name="Contact" meta="Direct inquiry" />
 
         <div className="contact-panel" data-reveal>
           <div className="contact-main">
             <h2 className="display contact-title">
-              Let&apos;s build something <em>useful.</em>
+              Get in <em>touch.</em>
             </h2>
             <p className="contact-lede">
-              Currently open to backend, full-stack, and AI engineering internships for
-              2025–2026. Whether you have a project inquiry or an open role, my inbox is open.
+              Open to software developer internships and entry-level opportunities for 2027.
+              If you have an open role or want to connect, feel free to reach out.
             </p>
             <div className="contact-actions">
               <a href={`mailto:${EMAIL}`} className="btn btn--solid">
@@ -1166,11 +892,7 @@ function ContactSection({ onCopyEmail }) {
           <dl className="dispatch-table">
             <div className="dispatch-row">
               <dt className="hud-label">Status</dt>
-              <dd className="is-live"><i aria-hidden="true" /> Available for internships</dd>
-            </div>
-            <div className="dispatch-row">
-              <dt className="hud-label">Response SLA</dt>
-              <dd>Under 12 hours</dd>
+              <dd className="is-live"><i aria-hidden="true" /> Open to 2027 internships</dd>
             </div>
             <div className="dispatch-row">
               <dt className="hud-label">Location</dt>
@@ -1182,7 +904,7 @@ function ContactSection({ onCopyEmail }) {
             </div>
             <div className="dispatch-row">
               <dt className="hud-label">Preferred roles</dt>
-              <dd>Backend · Full-stack · AI engineering</dd>
+              <dd>Software developer · Backend · Full-stack</dd>
             </div>
             <div className="dispatch-row">
               <dt className="hud-label">Work type</dt>
@@ -1199,7 +921,7 @@ function ContactSection({ onCopyEmail }) {
         </div>
 
         <p className="contact-foot hud-label">
-          Open source · Free to fork · Built with React, FastAPI and too much coffee
+          Open source on GitHub · Built with React and Vite
         </p>
       </div>
     </section>
@@ -1217,7 +939,7 @@ function Footer() {
         <div className="footer-brand-col">
           <a href="#top" className="footer-brand display">Mukesh Joshi</a>
           <p className="footer-tagline">
-            Full-stack engineer building layered backends and grounded AI systems.
+            Software Developer · BCA (Hons) student building web applications with FastAPI and React.
           </p>
           <a href={`mailto:${EMAIL}`} className="footer-mail">{EMAIL}</a>
         </div>
@@ -1241,14 +963,13 @@ function Footer() {
           <span className="hud-label footer-col-title">Details</span>
           <span className="footer-meta">Gujarat, India</span>
           <span className="footer-meta">IST / UTC+5:30</span>
-          <span className="footer-meta">Open to internships</span>
-          <span className="footer-meta">© {new Date().getFullYear()}</span>
+          <span className="footer-meta">Open to 2027 internships</span>
         </div>
       </div>
 
       <div className="footer-base">
         <span className="hud-label">© {new Date().getFullYear()} Mukesh Joshi</span>
-        <span className="hud-label">Engineered for performance &amp; precision</span>
+        <span className="hud-label">Software Developer Portfolio</span>
       </div>
     </footer>
   );
@@ -1283,11 +1004,62 @@ export default function App() {
     }
   }, [theme]);
 
-  const toggleTheme = () => {
+  const toggleTheme = (event) => {
     const root = document.documentElement;
-    root.classList.add('theme-anim');
-    window.setTimeout(() => root.classList.remove('theme-anim'), 450);
-    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+    const nextTheme = theme === 'dark' ? 'light' : 'dark';
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    const applyFallbackCrossfade = () => {
+      root.classList.add('theme-anim');
+      window.setTimeout(() => root.classList.remove('theme-anim'), 450);
+      setTheme(nextTheme);
+    };
+
+    if (typeof document.startViewTransition !== 'function' || reducedMotion) {
+      applyFallbackCrossfade();
+      return;
+    }
+
+    const rect = event?.currentTarget?.getBoundingClientRect?.();
+    const x = rect ? rect.left + rect.width / 2 : window.innerWidth / 2;
+    const y = rect ? rect.top + rect.height / 2 : 24;
+    const endRadius = Math.hypot(
+      Math.max(x, window.innerWidth - x),
+      Math.max(y, window.innerHeight - y)
+    );
+
+    root.dataset.vtActive = '1';
+    const transition = document.startViewTransition(() => {
+      root.setAttribute('data-theme', nextTheme);
+      flushSync(() => {
+        setTheme(nextTheme);
+      });
+    });
+
+    transition.ready
+      .then(() => {
+        delete root.dataset.vtActive;
+        document.documentElement.animate(
+          {
+            clipPath: [
+              `circle(0px at ${x}px ${y}px)`,
+              `circle(${endRadius}px at ${x}px ${y}px)`,
+            ],
+          },
+          {
+            duration: 520,
+            easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+            pseudoElement: '::view-transition-new(root)',
+          }
+        );
+      })
+      .catch(() => {
+        delete root.dataset.vtActive;
+      });
+
+    transition.finished.finally(() => {
+      delete root.dataset.vtActive;
+    });
   };
 
   useEffect(() => {
@@ -1331,6 +1103,7 @@ export default function App() {
 
   return (
     <>
+      <a href="#main" className="skip-link hud-label">Skip to content</a>
       <TopProgress />
       <ScrollRuler />
       <DockChrome />
@@ -1344,15 +1117,11 @@ export default function App() {
         }}
       />
 
-      <main id="main">
+      <main id="main" tabIndex={-1}>
         <Hero />
-        <MetricsStrip />
-        <ToolchainSection />
         <ProjectsSection />
         <SkillsSection />
-        <PrinciplesSection />
         <AboutSection />
-        <BackgroundSection />
         <ContactSection onCopyEmail={handleCopyEmail} />
       </main>
 

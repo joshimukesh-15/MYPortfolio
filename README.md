@@ -1,29 +1,39 @@
-# Mukesh Joshi — React Portfolio
+# Mukesh Joshi — Portfolio
 
-This is a React + Vite conversion of the existing HTML/CSS/JavaScript portfolio. It retains the original design, GSAP/ScrollTrigger reveal animations, smooth anchor scrolling, scroll progress, mobile navigation, and interactive project figures.
+Personal portfolio for **Mukesh Joshi**, BCA (Hons) student and Software Developer building full-stack web applications with Python, FastAPI, PostgreSQL, and React.
+
+## Stack
+
+- **Framework:** React 19 + Vite
+- **Graphics & Motion:** Three.js (hero WebGL spiral canvas), GSAP ScrollTrigger + Lenis
+- **Design System:** Custom CSS implementing the ArtCraft editorial grid, square corners, warm parchment light mode, and dark mode
+
+## Sections
+
+1. **Hero** — Interactive WebGL spiral, intro, and quick links to projects and résumé
+2. **Projects** — Case studies (`SmartATS`, `FlowStock`) with problem, solution, role, tech stack, demo, and code links
+3. **Skills** — Core technologies (`Python`, `FastAPI`, `PostgreSQL`, `React.js`, `JavaScript (ES6+)`, `HTML5`, `CSS`, `Tailwind CSS`, `Bootstrap`, `Git & GitHub`)
+4. **About** — Profile summary, key details, education, and Cisco Networking Academy certifications
+5. **Contact** — Email dispatch and GitHub/LinkedIn links
 
 ## Requirements
 
-- Node.js 20.19+ or 22.12+
+- Node.js 22+
 - npm
 
-## Run locally
+## Commands
 
 ```bash
 npm install
-npm run dev
+npm run dev      # Start local dev server
+npm run build    # Build production bundle into dist/
+npm run preview  # Preview production build
 ```
 
-## Production build
+## Customization Checkpoints (`TODO`)
 
-```bash
-npm run build
-npm run preview
-```
-
-## Notes
-
-- The existing design and CSS are intentionally preserved rather than redesigned during migration.
-- GSAP and ScrollTrigger are installed through npm rather than loaded from external CDN script tags.
-- Keep your resume PDF in the `public/` folder using the existing filename `Mukesh_Joshi_Resume_1.pdf` so the download link works.
-- Test the project on mobile and desktop before deploying. Animation timing can vary slightly when changing from script-tag globals to npm modules.
+Before deploying final updates, fill in the marked `TODO` items in `src/App.jsx` and `public/`:
+- **Resume PDF:** `public/Mukesh_Joshi_Resume.pdf`
+- **Project screenshots:** Add 16:10 images in `public/` and set `screenshot` in `PROJECTS` (`src/App.jsx`)
+- **Live demos:** Set `liveUrl` in `PROJECTS` (`src/App.jsx`)
+- **Credential verification:** Set `credentialUrl` in `CERTIFICATIONS` (`src/App.jsx`)
