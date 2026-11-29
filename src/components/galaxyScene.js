@@ -503,12 +503,16 @@ export function initGalaxyScene(container, { tiles = [], onHover, onTooltipMove 
   });
 
   // 8. Animation & Physics Loop (Reverse-engineered from getartcraft.com via REA)
-  let animId;
+  let animId = 0;
+  let isPaused = false;
+  let isHeroVisible = true;
+  let isModalOpen = false;
   let lastTime = performance.now();
   let idleProgress = 0;
   let spin = 0;
   let conveyorSpeedScale = 1.0;
   let currentHitMesh = null;
+  let lastReportedHit = undefined;
   const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const idleSpeedCyclesPerMin = 0.57;
@@ -517,27 +521,41 @@ export function initGalaxyScene(container, { tiles = [], onHover, onTooltipMove 
 
   const raycaster = new Raycaster();
   const mouse = new Vector2(-999, -999);
+  const targetScaleVec = new Vector3(1, 1, 1);
   let pointerActive = false;
   let pointerWorldX = 0;
   let pointerWorldY = 0;
+  let cachedCanvasRect = renderer.domElement.getBoundingClientRect();
+
+  const updateCanvasRect = () => {
+    if (!renderer.domElement) return;
+    cachedCanvasRect = renderer.domElement.getBoundingClientRect();
+  };
 
   function onPointerMove(e) {
-    if (!renderer.domElement) return;
-    const rect = renderer.domElement.getBoundingClientRect();
-    if (rect.bottom < 0 || rect.top > window.innerHeight) {
+    if (!renderer.domElement || isModalOpen) return;
+    const rect = cachedCanvasRect;
+    const top = rect.top - window.scrollY;
+    const bottom = rect.bottom - window.scrollY;
+    if (bottom < 0 || top > window.innerHeight) {
       pointerActive = false;
       currentHitMesh = null;
-      onHover?.(null);
+      if (lastReportedHit !== null) {
+        lastReportedHit = null;
+        onHover?.(null);
+      }
       return;
     }
     const cx = e.clientX - rect.left;
-    const cy = e.clientY - rect.top;
-    mouse.x = (cx / rect.width) * 2 - 1;
-    mouse.y = -(cy / rect.height) * 2 + 1;
+    const cy = e.clientY - top;
+    mouse.x = (cx / Math.max(1, rect.width)) * 2 - 1;
+    mouse.y = -(cy / Math.max(1, rect.height)) * 2 + 1;
     pointerWorldX = cx - width / 2;
     pointerWorldY = height / 2 - cy;
     pointerActive = true;
-    onTooltipMove?.({ x: e.clientX, y: e.clientY });
+    if (lastReportedHit) {
+      onTooltipMove?.({ x: e.clientX, y: e.clientY });
+    }
   }
 
   function onPointerLeave() {
@@ -545,11 +563,14 @@ export function initGalaxyScene(container, { tiles = [], onHover, onTooltipMove 
     mouse.y = -999;
     pointerActive = false;
     currentHitMesh = null;
-    onHover?.(null);
+    if (lastReportedHit !== null) {
+      lastReportedHit = null;
+      onHover?.(null);
+    }
   }
 
   function onCanvasClick() {
-    if (!currentHitMesh) return;
+    if (!currentHitMesh || isModalOpen) return;
     const tile = currentHitMesh.userData?.tile;
     if (!tile) return;
 
@@ -564,9 +585,40 @@ export function initGalaxyScene(container, { tiles = [], onHover, onTooltipMove 
     }
   }
 
+  const syncLoopState = () => {
+    const scrollY = window.scrollY || 0;
+    isHeroVisible = scrollY < Math.max(1, height) * 0.98;
+    const shouldPause = document.hidden || !isHeroVisible || isModalOpen;
+
+    if (shouldPause && !isPaused) {
+      isPaused = true;
+      if (animId) {
+        cancelAnimationFrame(animId);
+        animId = 0;
+      }
+      if (lastReportedHit !== null) {
+        lastReportedHit = null;
+        currentHitMesh = null;
+        onHover?.(null);
+      }
+    } else if (!shouldPause && isPaused) {
+      isPaused = false;
+      lastTime = performance.now();
+      animId = requestAnimationFrame(render);
+    }
+  };
+
+  const onModalToggle = (event) => {
+    isModalOpen = Boolean(event?.detail?.open);
+    syncLoopState();
+  };
+
   window.addEventListener('pointermove', onPointerMove, { passive: true });
   window.addEventListener('pointerleave', onPointerLeave);
   window.addEventListener('click', onCanvasClick);
+  window.addEventListener('scroll', syncLoopState, { passive: true });
+  document.addEventListener('visibilitychange', syncLoopState);
+  window.addEventListener('portfolio:modal-toggle', onModalToggle);
 
   function applyThemeMix(mix) {
     ribbonMaterial.uniforms.uColor.value.copy(LIGHT_LINE).lerp(DARK_LINE, mix);
@@ -587,6 +639,11 @@ export function initGalaxyScene(container, { tiles = [], onHover, onTooltipMove 
   }
 
   function render(now) {
+    if (isPaused) {
+      animId = 0;
+      return;
+    }
+
     const dt = Math.min((now - lastTime) / 1000, 0.05);
     lastTime = now;
 
@@ -596,18 +653,24 @@ export function initGalaxyScene(container, { tiles = [], onHover, onTooltipMove 
       applyThemeMix(currentThemeMix);
     }
 
-    // Detect hovered card first so physics can adapt
-    raycaster.setFromCamera(mouse, camera);
-    const intersects = raycaster.intersectObjects(cardMeshes);
-    const hitMesh = intersects.length > 0 ? intersects[0].object : null;
+    // Detect hovered card only while pointer is active inside hero bounds
+    let hitMesh = null;
+    if (pointerActive) {
+      raycaster.setFromCamera(mouse, camera);
+      const intersects = raycaster.intersectObjects(cardMeshes);
+      hitMesh = intersects.length > 0 ? intersects[0].object : null;
+    }
     currentHitMesh = hitMesh;
 
-    if (hitMesh) {
-      renderer.domElement.style.cursor = 'pointer';
-      onHover?.(hitMesh.userData.tile);
-    } else {
-      renderer.domElement.style.cursor = 'default';
-      onHover?.(null);
+    if (hitMesh !== lastReportedHit) {
+      lastReportedHit = hitMesh;
+      if (hitMesh) {
+        renderer.domElement.style.cursor = 'pointer';
+        onHover?.(hitMesh.userData.tile);
+      } else {
+        renderer.domElement.style.cursor = 'default';
+        onHover?.(null);
+      }
     }
 
     // Smooth conveyor deceleration when hovering a card (holdTau braking)
@@ -636,6 +699,7 @@ export function initGalaxyScene(container, { tiles = [], onHover, onTooltipMove 
 
     const cosSpin = Math.cos(spin + scrollSpin);
     const sinSpin = Math.sin(spin + scrollSpin);
+    const spring = 1 - Math.exp(-12 * dt);
 
     for (let i = 0; i < cardMeshes.length; i++) {
       const mesh = cardMeshes[i];
@@ -693,7 +757,6 @@ export function initGalaxyScene(container, { tiles = [], onHover, onTooltipMove 
       }
 
       // Smooth exponential spring physics for fluid responsiveness
-      const spring = 1 - Math.exp(-12 * dt);
       mesh.userData.tiltX += (targetTiltX - mesh.userData.tiltX) * spring;
       mesh.userData.tiltY += (targetTiltY - mesh.userData.tiltY) * spring;
       mesh.userData.tugX += (targetTugLocalX - mesh.userData.tugX) * spring;
@@ -702,16 +765,20 @@ export function initGalaxyScene(container, { tiles = [], onHover, onTooltipMove 
       mesh.position.set(px + mesh.userData.tugX, py + mesh.userData.tugY, isTargeted ? 12 : 2);
       mesh.rotation.set(mesh.userData.tiltX, mesh.userData.tiltY, -spin);
 
-      // Smooth hover scale
+      // Smooth hover scale (reuse shared Vector3 to eliminate per-frame allocations)
       const targetScale = isTargeted ? 1.2 : 1.0;
-      mesh.scale.lerp(new Vector3(targetScale, targetScale, 1), 0.18);
+      targetScaleVec.set(targetScale, targetScale, 1);
+      mesh.scale.lerp(targetScaleVec, 0.18);
     }
 
     renderer.render(scene, camera);
     animId = requestAnimationFrame(render);
   }
 
-  animId = requestAnimationFrame(render);
+  syncLoopState();
+  if (!isPaused) {
+    animId = requestAnimationFrame(render);
+  }
 
   function onResize() {
     width = container.clientWidth || window.innerWidth;
@@ -722,6 +789,8 @@ export function initGalaxyScene(container, { tiles = [], onHover, onTooltipMove 
     camera.bottom = -height / 2;
     camera.updateProjectionMatrix();
     renderer.setSize(width, height);
+    updateCanvasRect();
+    syncLoopState();
   }
 
   window.addEventListener('resize', onResize);
@@ -739,11 +808,14 @@ export function initGalaxyScene(container, { tiles = [], onHover, onTooltipMove 
   observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
   return () => {
-    cancelAnimationFrame(animId);
+    if (animId) cancelAnimationFrame(animId);
     window.removeEventListener('resize', onResize);
     window.removeEventListener('pointermove', onPointerMove);
     window.removeEventListener('pointerleave', onPointerLeave);
     window.removeEventListener('click', onCanvasClick);
+    window.removeEventListener('scroll', syncLoopState);
+    document.removeEventListener('visibilitychange', syncLoopState);
+    window.removeEventListener('portfolio:modal-toggle', onModalToggle);
     observer.disconnect();
     renderer.dispose();
     ribbonGeom.dispose();

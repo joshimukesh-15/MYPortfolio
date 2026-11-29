@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { initPortfolioAnimations } from './animations.js';
 import ArtCraftGalaxy from './components/ArtCraftGalaxy.jsx';
@@ -113,6 +113,22 @@ function IconClose() {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
       <path d="M6 6l12 12M18 6 6 18" />
+    </svg>
+  );
+}
+
+function IconChevronLeft() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      <path d="m15 18-6-6 6-6" />
+    </svg>
+  );
+}
+
+function IconChevronRight() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      <path d="m9 18 6-6-6-6" />
     </svg>
   );
 }
@@ -714,7 +730,33 @@ const PROJECTS = [
     category: 'Resume Screening Web App',
     name: 'SmartATS',
     status: 'Completed',
-    screenshot: '/screenshots/smartats.png',
+    screenshot: '/screenshots/smartats/workspace.webp',
+    screenshots: [
+      {
+        src: '/screenshots/smartats/workspace.webp',
+        thumb: '/screenshots/smartats/workspace-thumb.webp',
+        label: 'Interactive Workspace',
+        caption: 'Interactive screening view with instant weights tuning and 4-pillar score breakdown.',
+      },
+      {
+        src: '/screenshots/smartats/leaderboard.webp',
+        thumb: '/screenshots/smartats/leaderboard-thumb.webp',
+        label: 'Candidate Leaderboard',
+        caption: 'Recruiter Studio ranking table, hiring stage pipeline controls, and per-candidate score audit.',
+      },
+      {
+        src: '/screenshots/smartats/landing-hero.webp',
+        thumb: '/screenshots/smartats/landing-hero-thumb.webp',
+        label: 'Landing Overview',
+        caption: 'Overview highlighting ranked shortlists, deterministic pillar weights, and PDF/Word parsing.',
+      },
+      {
+        src: '/screenshots/smartats/login.webp',
+        thumb: '/screenshots/smartats/login-thumb.webp',
+        label: 'Recruiter Sign-In',
+        caption: 'JWT-authenticated recruiter authentication portal for workspace access.',
+      },
+    ],
     // TODO: Add deployed live demo URL when hosted
     liveUrl: '',
     codeUrl: 'https://github.com/joshimukesh-15/SmartATS',
@@ -731,8 +773,9 @@ const PROJECTS = [
     category: 'Inventory & Order Management',
     name: 'FlowStock',
     status: 'In progress',
-    // TODO: Add screenshot path (16:10), e.g. '/screenshots/flowstock.png'
+    // TODO: Add screenshot paths (16:10) in screenshots: [{ src, label, caption }]
     screenshot: '',
+    screenshots: [],
     // TODO: Add deployed live demo URL when hosted
     liveUrl: '',
     codeUrl: 'https://github.com/joshimukesh-15/FlowStock',
@@ -746,8 +789,514 @@ const PROJECTS = [
   },
 ];
 
-function ProjectCard({ project, index }) {
+let cachedDisplayTransitionSupport;
+function canTransitionDisplay() {
+  if (cachedDisplayTransitionSupport !== undefined) return cachedDisplayTransitionSupport;
+  if (!window.CSS?.supports?.('transition-behavior', 'allow-discrete') || !document.body) {
+    cachedDisplayTransitionSupport = false;
+    return false;
+  }
+  const probe = document.createElement('div');
+  probe.style.cssText = 'transition: display 1s allow-discrete !important; display: block;';
+  document.body.appendChild(probe);
+  getComputedStyle(probe).display;
+  probe.style.display = 'none';
+  cachedDisplayTransitionSupport = getComputedStyle(probe).display === 'block';
+  probe.remove();
+  return cachedDisplayTransitionSupport;
+}
+
+function supportsTopLayerExit() {
+  return Boolean(window.CSS?.supports?.('overlay', 'auto') && canTransitionDisplay());
+}
+
+const APP_STORE_SPRING_CSS =
+  'linear(0.0000, 0.0409, 0.1355, 0.2530, 0.3747, 0.4895, 0.5919, 0.6798, 0.7529, 0.8123, 0.8596, 0.8966, 0.9250, 0.9466, 0.9626, 0.9744, 0.9829, 0.9889, 0.9932, 0.9960, 0.9979, 0.9992, 0.9999, 1.0003, 1.0000)';
+
+let cachedSpringEasing;
+function getSpringEasing() {
+  if (cachedSpringEasing) return cachedSpringEasing;
+  cachedSpringEasing =
+    window.CSS?.supports?.('animation-timing-function', 'linear(0, 1)')
+      ? APP_STORE_SPRING_CSS
+      : 'cubic-bezier(0.22, 1, 0.36, 1)';
+  return cachedSpringEasing;
+}
+
+function animateWithWillChange(el, keyframes, options) {
+  if (!el) return null;
+  el.style.willChange = 'transform, opacity';
+  const anim = el.animate(keyframes, options);
+  anim.finished
+    .catch(() => {})
+    .finally(() => {
+      el.style.willChange = '';
+    });
+  return anim;
+}
+
+async function closeTopLayerDialog(dialog, frameEl, triggerEl) {
+  if (!dialog || !dialog.open) return;
+
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!reduced && frameEl) {
+    const sourceTarget =
+      triggerEl?.querySelector?.('.project-screenshot-frame') || triggerEl;
+    const targetRect = sourceTarget?.getBoundingClientRect?.();
+    const frameRect = frameEl.getBoundingClientRect();
+    if (targetRect && frameRect.width > 0 && frameRect.height > 0 && targetRect.width > 0) {
+      const dx = (targetRect.left + targetRect.width / 2 - (frameRect.left + frameRect.width / 2)) * 0.55;
+      const dy = (targetRect.top + targetRect.height / 2 - (frameRect.top + frameRect.height / 2)) * 0.55;
+      animateWithWillChange(
+        frameEl,
+        [
+          { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 1 },
+          { transform: `translate3d(${dx}px, ${dy}px, 0) scale(0.9)`, opacity: 0 },
+        ],
+        {
+          duration: 220,
+          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+          fill: 'forwards',
+        }
+      );
+    }
+  }
+
+  if (!supportsTopLayerExit()) {
+    dialog.setAttribute('data-closing', '');
+    const animations = dialog.getAnimations({ subtree: true });
+    if (animations.length > 0) {
+      await Promise.race([
+        Promise.allSettled(animations.map((a) => a.finished)),
+        new Promise((resolve) => window.setTimeout(resolve, 400)),
+      ]);
+    }
+    if (!dialog.hasAttribute('data-closing')) return;
+    dialog.removeAttribute('data-closing');
+  }
+  if (dialog.open) dialog.close();
+}
+
+function ProjectGalleryDialog({ request, onClosed }) {
+  const dialogRef = useRef(null);
+  const frameRef = useRef(null);
+  const headerRef = useRef(null);
+  const captionRef = useRef(null);
+  const imgRef = useRef(null);
+  const thumbsRef = useRef(null);
+  const indicatorRef = useRef(null);
+  const dirRef = useRef(0);
+  const swipeRef = useRef(null);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const project = request?.project || null;
+  const triggerEl = request?.triggerEl || null;
+  const screens = project?.screenshots || [];
+  const current = screens[activeIndex] || screens[0] || null;
+  const total = screens.length;
+
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+
+    if (project && total > 0) {
+      dirRef.current = 0;
+      setActiveIndex(0);
+      dialog.removeAttribute('data-closing');
+      const wasOpen = dialog.open;
+      if (!wasOpen) {
+        dialog.showModal();
+        window.dispatchEvent(new CustomEvent('portfolio:modal-toggle', { detail: { open: true } }));
+      }
+
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const frame = frameRef.current;
+      if (!reduced && frame && !wasOpen) {
+        const springEasing = getSpringEasing();
+        const sourceNode =
+          triggerEl?.querySelector?.('.project-screenshot-frame') || triggerEl;
+        const fromRect = sourceNode?.getBoundingClientRect?.();
+        const toRect = frame.getBoundingClientRect();
+        if (fromRect && toRect.width > 0 && toRect.height > 0 && fromRect.width > 0) {
+          const dx = fromRect.left + fromRect.width / 2 - (toRect.left + toRect.width / 2);
+          const dy = fromRect.top + fromRect.height / 2 - (toRect.top + toRect.height / 2);
+          const sx = fromRect.width / toRect.width;
+          const sy = fromRect.height / toRect.height;
+
+          frame.getAnimations().forEach((anim) => anim.cancel());
+          animateWithWillChange(
+            frame,
+            [
+              {
+                transform: `translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy})`,
+                opacity: 0.72,
+              },
+              {
+                transform: 'translate3d(0, 0, 0) scale(1, 1)',
+                opacity: 1,
+              },
+            ],
+            {
+              duration: 400,
+              easing: springEasing,
+            }
+          );
+        }
+
+        // Stagger inner chrome arrival cleanly behind the shared frame expansion
+        [
+          [headerRef.current, 35],
+          [captionRef.current, 65],
+          [thumbsRef.current, 95],
+        ].forEach(([node, delay]) => {
+          if (!node) return;
+          node.getAnimations().forEach((anim) => anim.cancel());
+          animateWithWillChange(
+            node,
+            [
+              { opacity: 0, transform: 'translate3d(0, 8px, 0)' },
+              { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+            ],
+            {
+              duration: 280,
+              delay,
+              easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+              fill: 'backwards',
+            }
+          );
+        });
+      }
+    } else if (dialog.open) {
+      closeTopLayerDialog(dialog, frameRef.current, triggerEl);
+    }
+  }, [request, project, triggerEl, total]);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return undefined;
+
+    const handleCancel = (event) => {
+      if (!supportsTopLayerExit()) {
+        event.preventDefault();
+        closeTopLayerDialog(dialog, frameRef.current, triggerEl);
+      }
+    };
+
+    const handleClose = () => {
+      dialog.returnValue = '';
+      dialog.removeAttribute('data-closing');
+      frameRef.current?.getAnimations().forEach((anim) => anim.cancel());
+      window.dispatchEvent(new CustomEvent('portfolio:modal-toggle', { detail: { open: false } }));
+      const animations = dialog.getAnimations({ subtree: true });
+      const settle = animations.length
+        ? Promise.race([
+            Promise.allSettled(animations.map((a) => a.finished)),
+            new Promise((resolve) => window.setTimeout(resolve, 400)),
+          ])
+        : Promise.resolve();
+
+      settle.then(() => {
+        if (!dialog.open) onClosed();
+      });
+    };
+
+    dialog.addEventListener('cancel', handleCancel);
+    dialog.addEventListener('close', handleClose);
+
+    // Fallback for browsers without native `closedby="any"` support (Safari)
+    let cleanupLightDismiss;
+    if (!('closedBy' in HTMLDialogElement.prototype)) {
+      let pressedOutside = false;
+      const outside = (e) => {
+        const r = dialog.getBoundingClientRect();
+        return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+      };
+      const onPointerDown = (e) => {
+        pressedOutside = dialog.open && outside(e);
+      };
+      const onPointerUp = (e) => {
+        if (pressedOutside && dialog.open && outside(e)) {
+          closeTopLayerDialog(dialog, frameRef.current, triggerEl);
+        }
+        pressedOutside = false;
+      };
+      dialog.addEventListener('pointerdown', onPointerDown);
+      dialog.addEventListener('pointerup', onPointerUp);
+      cleanupLightDismiss = () => {
+        dialog.removeEventListener('pointerdown', onPointerDown);
+        dialog.removeEventListener('pointerup', onPointerUp);
+      };
+    }
+
+    return () => {
+      dialog.removeEventListener('cancel', handleCancel);
+      dialog.removeEventListener('close', handleClose);
+      if (cleanupLightDismiss) cleanupLightDismiss();
+    };
+  }, [onClosed, triggerEl]);
+
+  const selectScreen = useCallback(
+    (nextIndex, explicitDir = 0) => {
+      if (total <= 1 || nextIndex === activeIndex) return;
+      dirRef.current = explicitDir || (nextIndex > activeIndex ? 1 : -1);
+      setActiveIndex(nextIndex);
+    },
+    [activeIndex, total]
+  );
+
+  const step = useCallback(
+    (delta) => {
+      if (total <= 1) return;
+      dirRef.current = delta > 0 ? 1 : -1;
+      setActiveIndex((prev) => (prev + delta + total) % total);
+    },
+    [total]
+  );
+
+  useEffect(() => {
+    if (!project || total <= 1) return undefined;
+    const onKeyDown = (event) => {
+      if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        step(1);
+      } else if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        step(-1);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [project, total, step]);
+
+  useEffect(() => {
+    if (!project || total <= 1) return undefined;
+    const preloaded = screens.slice(1).map((item) => {
+      const preloadImg = new Image();
+      preloadImg.decoding = 'async';
+      preloadImg.src = item.src;
+      return preloadImg;
+    });
+    return () => {
+      preloaded.length = 0;
+    };
+  }, [project, screens, total]);
+
+  useLayoutEffect(() => {
+    const dir = dirRef.current;
+    const img = imgRef.current;
+    if (!project || !img || dir === 0) return;
+
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    img.getAnimations().forEach((anim) => anim.cancel());
+    if (reduced) {
+      img.animate([{ opacity: 0 }, { opacity: 1 }], {
+        duration: 120,
+        easing: 'ease-out',
+      });
+    } else {
+      animateWithWillChange(
+        img,
+        [
+          { opacity: 0, transform: `translate3d(${dir * 24}px, 0, 0) scale(0.992)` },
+          { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' },
+        ],
+        {
+          duration: 300,
+          easing: getSpringEasing(),
+        }
+      );
+    }
+  }, [activeIndex, project]);
+
+  useLayoutEffect(() => {
+    const container = thumbsRef.current;
+    const indicator = indicatorRef.current;
+    if (!container || !indicator || !project || total <= 1) return undefined;
+
+    const placeIndicator = (instant = false) => {
+      const activeBtn = container.querySelector('.pg-thumb.is-active');
+      if (!activeBtn) return;
+      const x = activeBtn.offsetLeft;
+      const y = activeBtn.offsetTop;
+      const w = activeBtn.offsetWidth;
+      if (instant) indicator.style.transitionDuration = '0ms';
+      indicator.style.width = `${w}px`;
+      indicator.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+      if (instant) {
+        indicator.getBoundingClientRect();
+        indicator.style.transitionDuration = '';
+      }
+    };
+
+    placeIndicator(dirRef.current === 0);
+
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(() => placeIndicator(true));
+    ro.observe(container);
+    return () => ro.disconnect();
+  }, [activeIndex, project, total]);
+
+  const handleSwipeStart = (event) => {
+    if (total <= 1) return;
+    swipeRef.current = { x: event.clientX, y: event.clientY };
+  };
+
+  const handleSwipeEnd = (event) => {
+    const start = swipeRef.current;
+    swipeRef.current = null;
+    if (!start || total <= 1) return;
+    const dx = event.clientX - start.x;
+    const dy = event.clientY - start.y;
+    if (Math.abs(dx) > 44 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+      step(dx < 0 ? 1 : -1);
+    }
+  };
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className="project-gallery-dialog"
+      closedby="any"
+      aria-labelledby="project-gallery-title"
+      data-lenis-prevent
+    >
+      {project && current ? (
+        <div className="pg-shell">
+          <header ref={headerRef} className="pg-header">
+            <div className="pg-title-group">
+              <span className="hud-label pg-meta">
+                {project.index} / {project.category} ·{' '}
+                <span className="pg-meta-count">
+                  {String(activeIndex + 1).padStart(2, '0')} / {String(total).padStart(2, '0')}
+                </span>
+              </span>
+              <h1 id="project-gallery-title" className="display pg-title">
+                {project.name} — {current.label}
+              </h1>
+            </div>
+
+            <div className="pg-controls">
+              {total > 1 ? (
+                <div className="pg-nav-group" role="group" aria-label="Navigate screenshots">
+                  <button
+                    type="button"
+                    className="pg-icon-btn"
+                    onClick={() => step(-1)}
+                    aria-label="Previous screenshot"
+                  >
+                    <IconChevronLeft />
+                  </button>
+                  <button
+                    type="button"
+                    className="pg-icon-btn"
+                    onClick={() => step(1)}
+                    aria-label="Next screenshot"
+                  >
+                    <IconChevronRight />
+                  </button>
+                </div>
+              ) : null}
+
+              <button
+                type="button"
+                className="pg-close-btn hud-label"
+                onClick={() => closeTopLayerDialog(dialogRef.current, frameRef.current, triggerEl)}
+                autoFocus
+                aria-label="Close screenshot gallery"
+              >
+                Close
+                <IconClose />
+              </button>
+            </div>
+          </header>
+
+          <figure className="pg-stage">
+            <div
+              ref={frameRef}
+              className="pg-frame"
+              onPointerDown={handleSwipeStart}
+              onPointerUp={handleSwipeEnd}
+              onPointerCancel={() => { swipeRef.current = null; }}
+            >
+              <img
+                ref={imgRef}
+                key={current.src}
+                src={current.src}
+                alt={`${project.name} — ${current.label}`}
+                className="pg-image"
+                decoding="sync"
+                draggable={false}
+              />
+            </div>
+            <figcaption ref={captionRef} className="pg-caption">
+              <span className="hud-label pg-caption-index">
+                Screen {String(activeIndex + 1).padStart(2, '0')}
+              </span>
+              <p className="pg-caption-text">{current.caption}</p>
+            </figcaption>
+          </figure>
+
+          {total > 1 ? (
+            <div ref={thumbsRef} className="pg-thumbs" role="group" aria-label="All project screenshots">
+              <span ref={indicatorRef} className="pg-thumb-indicator" aria-hidden="true" />
+              {screens.map((item, i) => {
+                const isSelected = i === activeIndex;
+                return (
+                  <button
+                    key={item.src}
+                    type="button"
+                    className={`pg-thumb${isSelected ? ' is-active' : ''}`}
+                    onClick={() => selectScreen(i)}
+                    aria-current={isSelected ? 'true' : undefined}
+                  >
+                    <div className="pg-thumb-frame">
+                      <img
+                        src={item.thumb || item.src}
+                        alt=""
+                        className="pg-thumb-img"
+                        decoding="sync"
+                      />
+                    </div>
+                    <span className="hud-label pg-thumb-label">
+                      <em>{String(i + 1).padStart(2, '0')}</em>
+                      <span className="pg-thumb-name">{item.label}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </dialog>
+  );
+}
+
+function ProjectCard({ project, index, onOpenGallery }) {
   const isReversed = index % 2 === 1;
+  const screens = project.screenshots || [];
+  const leadSrc = project.screenshot || screens[0]?.src || '';
+  const hasGallery = screens.length > 0;
+  const triggerRectRef = useRef(null);
+
+  const handleTriggerPointerEnter = (event) => {
+    if (event.pointerType !== 'mouse') return;
+    triggerRectRef.current = event.currentTarget.getBoundingClientRect();
+  };
+
+  const handleTriggerPointerMove = (event) => {
+    if (event.pointerType !== 'mouse') return;
+    const rect = triggerRectRef.current || event.currentTarget.getBoundingClientRect();
+    triggerRectRef.current = rect;
+    if (!rect.width || !rect.height) return;
+    const px = ((event.clientX - rect.left) / rect.width) * 100;
+    const py = ((event.clientY - rect.top) / rect.height) * 100;
+    event.currentTarget.style.setProperty('--px', `${px.toFixed(1)}%`);
+    event.currentTarget.style.setProperty('--py', `${py.toFixed(1)}%`);
+  };
+
+  const handleTriggerPointerLeave = () => {
+    triggerRectRef.current = null;
+  };
 
   return (
     <article
@@ -755,13 +1304,46 @@ function ProjectCard({ project, index }) {
       data-reveal
     >
       <div className="project-media">
-        {project.screenshot ? (
-          <img
-            src={project.screenshot}
-            alt={`${project.name} application interface`}
-            className="project-screenshot"
-            loading="lazy"
-          />
+        {leadSrc ? (
+          hasGallery ? (
+            <button
+              type="button"
+              className="project-media-trigger"
+              onClick={(event) => onOpenGallery(project, event.currentTarget)}
+              onPointerEnter={handleTriggerPointerEnter}
+              onPointerMove={handleTriggerPointerMove}
+              onPointerLeave={handleTriggerPointerLeave}
+              aria-label={`Open ${project.name} gallery (${screens.length} screenshots)`}
+            >
+              <span className="project-screenshot-frame">
+                <img
+                  src={leadSrc}
+                  alt={`${project.name} application interface`}
+                  className="project-screenshot"
+                  loading="lazy"
+                  decoding="async"
+                />
+                <span className="project-media-sheen" aria-hidden="true" />
+              </span>
+              <span className="project-media-bar">
+                <span className="hud-label">
+                  {String(screens.length).padStart(2, '0')} {screens.length === 1 ? 'Screen' : 'Screens'} · Preview
+                </span>
+                <span className="hud-label project-media-cta">
+                  View gallery
+                  <IconArrowUpRight />
+                </span>
+              </span>
+            </button>
+          ) : (
+            <img
+              src={leadSrc}
+              alt={`${project.name} application interface`}
+              className="project-screenshot"
+              loading="lazy"
+              decoding="async"
+            />
+          )
         ) : (
           <div className="project-placeholder" aria-label={`${project.name} 16:10 screenshot placeholder`}>
             <div className="project-placeholder-bar">
@@ -832,7 +1414,7 @@ function ProjectCard({ project, index }) {
   );
 }
 
-function ProjectsSection() {
+function ProjectsSection({ onOpenGallery }) {
   return (
     <section id="projects" className="section">
       <div className="wrap">
@@ -850,7 +1432,12 @@ function ProjectsSection() {
 
         <div className="project-lineup">
           {PROJECTS.map((project, index) => (
-            <ProjectCard key={project.name} project={project} index={index} />
+            <ProjectCard
+              key={project.name}
+              project={project}
+              index={index}
+              onOpenGallery={onOpenGallery}
+            />
           ))}
         </div>
       </div>
@@ -1198,6 +1785,7 @@ function Footer() {
 export default function App() {
   const [toastMessage, setToastMessage] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
+  const [galleryRequest, setGalleryRequest] = useState(null);
   const [theme, setTheme] = useState(() => {
     try {
       const saved = localStorage.getItem('mukesh-portfolio-theme');
@@ -1317,6 +1905,14 @@ export default function App() {
     }
   };
 
+  const handleOpenGallery = useCallback((project, triggerEl) => {
+    setGalleryRequest({ project, triggerEl, key: Date.now() });
+  }, []);
+
+  const handleCloseGallery = useCallback(() => {
+    setGalleryRequest(null);
+  }, []);
+
   return (
     <>
       <a href="#main" className="skip-link hud-label">Skip to content</a>
@@ -1335,13 +1931,17 @@ export default function App() {
 
       <main id="main" tabIndex={-1}>
         <Hero />
-        <ProjectsSection />
+        <ProjectsSection onOpenGallery={handleOpenGallery} />
         <SkillsSection />
         <AboutSection />
         <ContactSection onCopyEmail={handleCopyEmail} />
       </main>
 
       <Footer />
+      <ProjectGalleryDialog
+        request={galleryRequest}
+        onClosed={handleCloseGallery}
+      />
     </>
   );
 }

@@ -144,6 +144,25 @@ export function initPortfolioAnimations() {
           ease: 'power2.out',
         });
       });
+
+      const projectFrames = gsap.utils.toArray('.project-screenshot-frame');
+      projectFrames.forEach((frame) => {
+        gsap.fromTo(
+          frame,
+          { clipPath: 'inset(7% 0 0 0)' },
+          {
+            clipPath: 'inset(0% 0 0 0)',
+            duration: 0.85,
+            ease: 'power3.out',
+            clearProps: 'clipPath',
+            scrollTrigger: {
+              trigger: frame,
+              start: 'top 88%',
+              once: true,
+            },
+          }
+        );
+      });
     }
 
     /* -------------------------------------------------------------- */
@@ -173,11 +192,13 @@ export function initPortfolioAnimations() {
       const n = heroLetters.length;
       const LENGTH = 0.55; /* share of the scroll distance one letter travels */
       const stagger = n > 1 ? (1 - LENGTH) / (n - 1) : 0;
-      const distance = () => Math.min(window.innerHeight * 0.62, 560);
+      let dist = Math.min(window.innerHeight * 0.62, 560);
       const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
       let geo = [];
+      let lastDone = null;
 
       const measure = () => {
+        dist = Math.min(window.innerHeight * 0.62, 560);
         gsap.set(heroLetters, { clearProps: 'transform' });
         const sy = window.scrollY;
         const heroSize = parseFloat(getComputedStyle(heroLetters[0]).fontSize) || 1;
@@ -197,7 +218,6 @@ export function initPortfolioAnimations() {
       const update = () => {
         if (!geo.length) return;
         const sy = window.scrollY;
-        const dist = distance();
         let done = true;
         for (let i = 0; i < n; i += 1) {
           const order = n - 1 - i; /* last letter departs first */
@@ -212,8 +232,11 @@ export function initPortfolioAnimations() {
             force3D: true,
           });
         }
-        wordmark.classList.toggle('is-docked', done);
-        dockMark.classList.toggle('is-on', done);
+        if (done !== lastDone) {
+          lastDone = done;
+          wordmark.classList.toggle('is-docked', done);
+          dockMark.classList.toggle('is-on', done);
+        }
       };
 
       measure();
