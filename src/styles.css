@@ -819,6 +819,15 @@ html.theme-anim body * {
     0 0.4vw 5vw color-mix(in srgb, var(--bg) 55%, transparent);
 }
 
+.wm-letter {
+  display: inline-block;
+  will-change: transform, opacity;
+}
+
+.wm-letter--space {
+  width: 0.24em;
+}
+
 .hero-title {
   font-size: clamp(1.5rem, 2.8vw, 2.35rem);
   line-height: 1.14;

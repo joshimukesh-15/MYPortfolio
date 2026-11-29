@@ -64,6 +64,9 @@
    ArtCraft hero chrome: corner mark, section list, edge label, page ruler
    ========================================================================== */
 
+/* Big wordmark hides once its letters have landed in the corner mark */
+.hero-wordmark.is-docked { visibility: hidden; }
+
 .dock-mark {
   position: fixed;
   top: calc(var(--nav-h) + 30px);
@@ -75,12 +78,10 @@
   color: var(--ink-strong);
   text-decoration: none;
   opacity: 0;
-  transform: translateY(-6px);
   pointer-events: none;
-  transition: opacity 240ms var(--ease-out-expo), transform 240ms var(--ease-out-expo);
 }
 
-.dock-mark.is-on { opacity: 1; transform: translateY(0); pointer-events: auto; }
+.dock-mark.is-on { opacity: 1; pointer-events: auto; }
 
 .dock-mark-word {
   font-family: var(--font-display);
@@ -92,6 +93,9 @@
   text-transform: uppercase;
   white-space: nowrap;
 }
+
+.dm-letter { display: inline-block; }
+.dm-space { display: inline-block; width: 0.24em; }
 
 .dock-section {
   margin-top: 4px;
@@ -241,3 +245,21 @@
 }
 
 .section-hud { border-top: 1px solid var(--line); padding-top: 18px; }
+
+/* Section titles: letters fly in (animations.js splits them) */
+.fly-word { display: inline-block; white-space: nowrap; }
+.fly-letter { display: inline-block; will-change: transform, opacity; }
+.fl-space { display: inline-block; width: 0.28em; }
+
+/* Corner name + rail letters are animated with the Web Animations API (DockChrome) */
+.cl, .rl { display: inline-block; will-change: transform, opacity; }
+
+/* Letter-flight sources/targets (see DockChrome): the active section's list entry
+   keeps its space but is hidden; its letters are on the edge label instead. */
+.side-nav a.is-active { visibility: hidden; pointer-events: none; }
+.sl { display: inline-block; }
+.rl { opacity: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rl { opacity: 1; }
+}

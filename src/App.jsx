@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { initPortfolioAnimations } from './animations.js';
 import ArtCraftGalaxy from './components/ArtCraftGalaxy.jsx';
@@ -373,9 +373,20 @@ const DOCK_SECTIONS = [
   { id: 'contact', name: 'Contact', short: 'Contact' },
 ];
 
+function PlainLetters({ text, cls }) {
+  return text.split('').map((char, i) =>
+    char === ' ' ? (
+      <span key={`p-${i}`} className="fl-space" aria-hidden="true">&nbsp;</span>
+    ) : (
+      <span key={`${char}-${i}`} className={cls} aria-hidden="true">{char}</span>
+    )
+  );
+}
+
 function DockChrome() {
   const [activeId, setActiveId] = useState(null);
-  const [docked, setDocked] = useState(false);
+  const prevIdRef = useRef(null);
+  const railMemory = useRef(null);
 
   useEffect(() => {
     let raf = 0;
@@ -388,8 +399,6 @@ function DockChrome() {
         if (el && el.getBoundingClientRect().top <= line) found = item.id;
       });
       setActiveId((prev) => (prev === found ? prev : found));
-      const isDocked = window.scrollY > window.innerHeight * 0.45;
-      setDocked((prev) => (prev === isDocked ? prev : isDocked));
     };
     const onScroll = () => {
       if (!raf) raf = window.requestAnimationFrame(compute);
@@ -406,12 +415,202 @@ function DockChrome() {
 
   const active = DOCK_SECTIONS.find((item) => item.id === activeId) || null;
 
+  useLayoutEffect(() => {
+    const prevId = prevIdRef.current;
+    prevIdRef.current = activeId;
+    const prevMemory = railMemory.current;
+
+    const rail = Array.from(document.querySelectorAll('.rail-label .rl'));
+    const corner = Array.from(document.querySelectorAll('.dock-section .cl'));
+    const centre = (el) => {
+      const r = el.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    };
+
+    if (activeId && rail.length) {
+      const cs = getComputedStyle(rail[0]);
+      railMemory.current = {
+        id: activeId,
+        font: {
+          family: cs.fontFamily,
+          weight: cs.fontWeight,
+          stretch: cs.fontStretch,
+          size: parseFloat(cs.fontSize) || 24,
+          spacing: cs.letterSpacing,
+        },
+        letters: rail.map((el) => ({ char: el.textContent, ...centre(el) })),
+      };
+    } else {
+      railMemory.current = null;
+    }
+
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const wide = window.matchMedia('(min-width: 1081px)').matches;
+    if (!wide || reduced) {
+      rail.forEach((el) => { el.style.opacity = '1'; });
+      return undefined;
+    }
+
+    const ghosts = [];
+    const animations = [];
+    const restore = [];
+    const timers = [];
+
+    const makeGhost = (char, font) => {
+      const g = document.createElement('span');
+      g.textContent = char.toUpperCase();
+      g.setAttribute('aria-hidden', 'true');
+      g.style.cssText =
+        'position:fixed;left:0;top:0;margin:0;z-index:95;pointer-events:none;' +
+        'white-space:pre;line-height:1;will-change:transform;opacity:0;' +
+        `color:var(--ink-strong);font-family:${font.family};font-weight:${font.weight};` +
+        `font-stretch:${font.stretch};font-size:${font.size}px;letter-spacing:${font.spacing};`;
+      document.body.appendChild(g);
+      ghosts.push(g);
+      return g;
+    };
+
+    const fly = (ghost, from, to, o) => {
+      const gw = ghost.offsetWidth;
+      const gh = ghost.offsetHeight;
+      const at = (p, rot, sc) =>
+        `translate(${p.x - gw / 2}px, ${p.y - gh / 2}px) rotate(${rot}deg) scale(${sc})`;
+      const mid = { x: (from.x + to.x) / 2 - 90, y: (from.y + to.y) / 2 };
+      const animation = ghost.animate(
+        [
+          { transform: at(from, o.fromRot, o.fromScale), opacity: 0 },
+          { opacity: 1, offset: 0.1 },
+          { transform: at(mid, (o.fromRot + o.toRot) / 2 + o.jitter, 1), offset: 0.5 },
+          { transform: at(to, o.toRot, o.toScale), opacity: 1 },
+        ],
+        {
+          duration: o.duration,
+          delay: o.delay,
+          easing: 'cubic-bezier(0.33, 0, 0.2, 1)',
+          fill: 'both',
+        }
+      );
+      animation.onfinish = () => {
+        ghost.remove();
+        if (o.done) o.done();
+      };
+      animations.push(animation);
+    };
+
+    /* 1 + 2: new section */
+    if (activeId && rail.length) {
+      const font = railMemory.current.font;
+      const listLetters = Array.from(
+        document.querySelectorAll(`.side-nav a[data-sec="${activeId}"] .sl`)
+      );
+
+      if (listLetters.length === rail.length) {
+        const n = rail.length;
+        const listSize = parseFloat(getComputedStyle(listLetters[0]).fontSize) || font.size;
+        rail.forEach((el) => { el.style.opacity = '0'; restore.push(el); });
+
+        rail.forEach((el, i) => {
+          const delay = (n - 1 - i) * 55; /* last letter leads */
+          fly(makeGhost(el.textContent, font), centre(listLetters[i]), centre(el), {
+            delay,
+            duration: 1100,
+            fromRot: 0,
+            toRot: -90,
+            fromScale: listSize / font.size,
+            toScale: 1,
+            jitter: (i % 2 ? 1 : -1) * 32,
+            done: () => { el.style.opacity = '1'; },
+          });
+        });
+
+        /* the end of the name lifts off the rail into the corner */
+        const offset = n - corner.length;
+        corner.forEach((letter, j) => {
+          const idx = Math.min(n - 1, Math.max(0, offset + j));
+          const source = rail[idx];
+          const a = centre(source);
+          const b = letter.getBoundingClientRect();
+          const dx = a.x - (b.left + b.width / 2);
+          const dy = a.y - (b.top + b.height / 2);
+          const delay = (n - 1 - idx) * 55 + 950 + (corner.length - 1 - j) * 70;
+          const spin = j % 2 === 0 ? -1 : 1;
+
+          animations.push(
+            letter.animate(
+              [
+                { transform: `translate(${dx}px, ${dy}px) rotate(${spin * 70}deg) scale(0.55)`, opacity: 0 },
+                { opacity: 1, offset: 0.12 },
+                {
+                  transform: `translate(${dx * 0.45 - 70}px, ${dy * 0.45}px) rotate(${-spin * 28}deg) scale(0.92)`,
+                  offset: 0.55,
+                },
+                { transform: 'translate(0px, 0px) rotate(0deg) scale(1)', opacity: 1 },
+              ],
+              { duration: 1150, delay, easing: 'cubic-bezier(0.16, 1, 0.3, 1)', fill: 'both' }
+            )
+          );
+          animations.push(
+            source.animate(
+              [{ opacity: 1 }, { opacity: 0, offset: 0.02 }, { opacity: 0, offset: 0.8 }, { opacity: 1 }],
+              { duration: 1900, delay, fill: 'forwards' }
+            )
+          );
+        });
+      } else {
+        rail.forEach((el) => { el.style.opacity = '1'; });
+      }
+    }
+
+    /* 3: previous section's letters fall back into the list */
+    if (prevId && prevMemory && prevMemory.id === prevId) {
+      const targets = Array.from(
+        document.querySelectorAll(`.side-nav a[data-sec="${prevId}"] .sl`)
+      );
+      if (targets.length === prevMemory.letters.length) {
+        const listSize = parseFloat(getComputedStyle(targets[0]).fontSize) || prevMemory.font.size;
+        targets.forEach((el) => { el.style.opacity = '0'; restore.push(el); });
+
+        prevMemory.letters.forEach((L, i) => {
+          fly(makeGhost(L.char, prevMemory.font), { x: L.x, y: L.y }, centre(targets[i]), {
+            delay: i * 45,
+            duration: 1000,
+            fromRot: -90,
+            toRot: 0,
+            fromScale: 1,
+            toScale: listSize / prevMemory.font.size,
+            jitter: (i % 2 ? -1 : 1) * 32,
+            done: () => { targets[i].style.opacity = '1'; },
+          });
+        });
+      }
+    }
+
+    return () => {
+      timers.forEach((t) => window.clearTimeout(t));
+      animations.forEach((animation) => animation.cancel());
+      ghosts.forEach((g) => g.remove());
+      restore.forEach((el) => { el.style.opacity = '1'; });
+    };
+  }, [activeId]);
+
   return (
     <>
-      <a href="#top" className={`dock-mark${docked ? ' is-on' : ''}`} aria-label="Mukesh Joshi, back to top">
-        <span className="dock-mark-word" aria-hidden="true">{WORDMARK}</span>
+      <a href="#top" className="dock-mark" aria-label="Mukesh Joshi, back to top">
+        <span className="dock-mark-word" aria-hidden="true">
+          {WORDMARK.split('').map((char, index) =>
+            char === ' ' ? (
+              <span key={`ds-${index}`} className="dm-space">&nbsp;</span>
+            ) : (
+              <span key={`d-${char}-${index}`} className="dm-letter">{char}</span>
+            )
+          )}
+        </span>
         <span className={`dock-section${active ? ' is-visible' : ''}`} aria-hidden="true">
-          {active ? active.short : null}
+          {active ? (
+            <span key={active.id} className="fl-run">
+              <PlainLetters text={active.short} cls="cl" />
+            </span>
+          ) : null}
         </span>
       </a>
 
@@ -420,15 +619,21 @@ function DockChrome() {
           <a
             key={item.id}
             href={`#${item.id}`}
+            data-sec={item.id}
             className={item.id === activeId ? 'is-active' : undefined}
+            aria-label={item.name}
           >
-            {item.name}
+            <PlainLetters text={item.name} cls="sl" />
           </a>
         ))}
       </nav>
 
       <span className={`rail-label${active ? ' is-visible' : ''}`} aria-hidden="true">
-        {active ? active.name : null}
+        {active ? (
+          <span key={active.id} className="fl-run">
+            <PlainLetters text={active.name} cls="rl" />
+          </span>
+        ) : null}
       </span>
     </>
   );
@@ -455,7 +660,19 @@ function Hero() {
             Software Developer · Open to 2027 internships
           </p>
 
-          <h1 className="hero-wordmark">{WORDMARK}</h1>
+          <h1 className="hero-wordmark" aria-label="Mukesh Joshi">
+            {WORDMARK.split('').map((char, index) =>
+              char === ' ' ? (
+                <span key={`space-${index}`} className="wm-letter wm-letter--space" aria-hidden="true">
+                  &nbsp;
+                </span>
+              ) : (
+                <span key={`${char}-${index}`} className="wm-letter" aria-hidden="true">
+                  {char}
+                </span>
+              )
+            )}
+          </h1>
 
           <h2 className="hero-title display">
             I build full-stack web apps with <em>FastAPI and React.</em>
