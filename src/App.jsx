@@ -714,8 +714,7 @@ const PROJECTS = [
     category: 'Resume Screening Web App',
     name: 'SmartATS',
     status: 'Completed',
-    // TODO: Add screenshot path (16:10), e.g. '/screenshots/smartats.png'
-    screenshot: '',
+    screenshot: '/screenshots/smartats.png',
     // TODO: Add deployed live demo URL when hosted
     liveUrl: '',
     codeUrl: 'https://github.com/joshimukesh-15/SmartATS',
