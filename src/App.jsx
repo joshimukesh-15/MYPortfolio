@@ -681,7 +681,7 @@ function Hero({ introStage = 'idle' }) {
   return (
     <section id="top" className={`hero${introClass}`}>
       <div className="hero-galaxy" aria-hidden="true">
-        <ArtCraftGalaxy />
+        <ArtCraftGalaxy defer={introStage === 'holding'} />
       </div>
       <div className="hero-scrim" aria-hidden="true" />
 

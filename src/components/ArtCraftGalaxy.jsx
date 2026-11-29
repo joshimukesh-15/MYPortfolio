@@ -60,14 +60,17 @@ export const GALAXY_TILES = [
   },
 ];
 
-export default function ArtCraftGalaxy() {
+export default function ArtCraftGalaxy({ defer = false }) {
   const mountRef = useRef(null);
+  const loadedRef = useRef(false);
+  const cleanupRef = useRef(null);
   const [hoveredTile, setHoveredTile] = useState(null);
   const [tooltipPos, setTooltipPos] = useState({ x: 0, y: 0 });
 
   useEffect(() => {
+    if (defer || loadedRef.current) return undefined;
+
     let disposed = false;
-    let cleanupFn = null;
     let idleHandle = null;
     let timerHandle = null;
 
@@ -77,14 +80,16 @@ export default function ArtCraftGalaxy() {
           if (disposed) return;
           const container = mountRef.current;
           if (!container) return;
-          cleanupFn = initGalaxyScene(container, {
+          loadedRef.current = true;
+          cleanupRef.current = initGalaxyScene(container, {
             tiles: GALAXY_TILES,
             onHover: (tile) => setHoveredTile(tile),
             onTooltipMove: (pos) => setTooltipPos(pos),
           });
-          if (disposed && cleanupFn) {
-            cleanupFn();
-            cleanupFn = null;
+          if (disposed && cleanupRef.current) {
+            cleanupRef.current();
+            cleanupRef.current = null;
+            loadedRef.current = false;
           }
         })
         .catch((err) => {
@@ -92,8 +97,7 @@ export default function ArtCraftGalaxy() {
         });
     };
 
-    // Defer Three.js loading until after initial paint & main thread is idle
-    // This guarantees mobile Lighthouse 95+ by eliminating Three.js TBT & LCP impact
+    // Defer initial Three.js scene setup until after intro finishes/starts reveal
     if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
       idleHandle = window.requestIdleCallback(loadGalaxy, { timeout: 1500 });
     } else {
@@ -108,11 +112,19 @@ export default function ArtCraftGalaxy() {
       if (timerHandle) {
         window.clearTimeout(timerHandle);
       }
-      if (cleanupFn) {
-        cleanupFn();
-      }
     };
-  }, []);
+  }, [defer]);
+
+  useEffect(
+    () => () => {
+      if (cleanupRef.current) {
+        cleanupRef.current();
+        cleanupRef.current = null;
+      }
+      loadedRef.current = false;
+    },
+    []
+  );
 
   return (
     <>
