@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#f2f1ee" />
     <meta name="google-site-verification" content="mDibya_MZi4Sh6-8Ixsj9wDyBojN3maTZAD-UCbLSzs" />
 
@@ -18,6 +18,19 @@
     <!-- Favicon & App Icon -->
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+
+    <!-- Prevent flash of Hero on first session load before intro mounts -->
+    <script>
+      (function () {
+        try {
+          var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          var seen = window.sessionStorage.getItem('mukesh-portfolio-intro-seen') === '1';
+          if (!reduced && !seen) {
+            document.documentElement.classList.add('intro-active');
+          }
+        } catch (_) {}
+      })();
+    </script>
 
     <!--
       PERFORMANCE: Non-blocking Google Fonts

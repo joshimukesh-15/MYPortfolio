@@ -4,7 +4,20 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 
 gsap.registerPlugin(ScrollTrigger);
 
-export function initPortfolioAnimations() {
+let activeLenis = null;
+
+export function setPortfolioSmoothScrollPaused(paused) {
+  document.documentElement.classList.toggle('lenis-stopped', paused);
+  if (!activeLenis) return;
+  if (paused) {
+    activeLenis.stop();
+  } else {
+    activeLenis.start();
+  }
+}
+
+export function initPortfolioAnimations(options = {}) {
+  const { skipHeroIntro = false } = options;
   const cleanups = [];
 
   const addManagedListener = (target, type, handler, options) => {
@@ -30,6 +43,7 @@ export function initPortfolioAnimations() {
         smoothWheel: true,
         touchMultiplier: 1.2,
       });
+      activeLenis = lenis;
 
       lenis.on('scroll', ScrollTrigger.update);
 
@@ -39,6 +53,7 @@ export function initPortfolioAnimations() {
 
       cleanups.push(() => {
         gsap.ticker.remove(tickerCallback);
+        if (activeLenis === lenis) activeLenis = null;
         lenis.destroy();
       });
     } catch (error) {
@@ -258,7 +273,7 @@ export function initPortfolioAnimations() {
       const bladeEnd = 'inset(-20% 0 -20% 0%)';
 
       if (wmLetters.length) {
-        if (!isTouch) {
+        if (!isTouch && !skipHeroIntro) {
           gsap.set(wmLetters, { opacity: 0 });
 
           const runIntro = () => {

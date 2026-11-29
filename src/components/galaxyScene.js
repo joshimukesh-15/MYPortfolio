@@ -588,6 +588,7 @@ export function initGalaxyScene(container, { tiles = [], onHover, onTooltipMove 
   const syncLoopState = () => {
     const scrollY = window.scrollY || 0;
     isHeroVisible = scrollY < Math.max(1, height) * 0.98;
+    isModalOpen = document.documentElement.classList.contains('lenis-stopped');
     const shouldPause = document.hidden || !isHeroVisible || isModalOpen;
 
     if (shouldPause && !isPaused) {
@@ -608,17 +609,11 @@ export function initGalaxyScene(container, { tiles = [], onHover, onTooltipMove 
     }
   };
 
-  const onModalToggle = (event) => {
-    isModalOpen = Boolean(event?.detail?.open);
-    syncLoopState();
-  };
-
   window.addEventListener('pointermove', onPointerMove, { passive: true });
   window.addEventListener('pointerleave', onPointerLeave);
   window.addEventListener('click', onCanvasClick);
   window.addEventListener('scroll', syncLoopState, { passive: true });
   document.addEventListener('visibilitychange', syncLoopState);
-  window.addEventListener('portfolio:modal-toggle', onModalToggle);
 
   function applyThemeMix(mix) {
     ribbonMaterial.uniforms.uColor.value.copy(LIGHT_LINE).lerp(DARK_LINE, mix);
@@ -804,8 +799,12 @@ export function initGalaxyScene(container, { tiles = [], onHover, onTooltipMove 
       applyThemeMix(currentThemeMix);
       renderer.render(scene, camera);
     }
+    syncLoopState();
   });
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['data-theme', 'class'],
+  });
 
   return () => {
     if (animId) cancelAnimationFrame(animId);
@@ -815,7 +814,6 @@ export function initGalaxyScene(container, { tiles = [], onHover, onTooltipMove 
     window.removeEventListener('click', onCanvasClick);
     window.removeEventListener('scroll', syncLoopState);
     document.removeEventListener('visibilitychange', syncLoopState);
-    window.removeEventListener('portfolio:modal-toggle', onModalToggle);
     observer.disconnect();
     renderer.dispose();
     ribbonGeom.dispose();

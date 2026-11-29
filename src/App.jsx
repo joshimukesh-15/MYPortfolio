@@ -1,7 +1,16 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { initPortfolioAnimations } from './animations.js';
+import {
+  AnimatePresence,
+  MotionConfig,
+  motion,
+  useDragControls,
+  useMotionValue,
+  useTransform,
+} from 'motion/react';
+import { initPortfolioAnimations, setPortfolioSmoothScrollPaused } from './animations.js';
 import ArtCraftGalaxy from './components/ArtCraftGalaxy.jsx';
+import IntroGalaxy from './components/IntroGalaxy.jsx';
 import SectionHeader from './components/SectionHeader.jsx';
 import './styles.css';
 import './artcraft.css';
@@ -661,9 +670,16 @@ function DockChrome() {
 
 const WORDMARK = 'MUKESH JOSHI';
 
-function Hero() {
+function Hero({ introStage = 'idle' }) {
+  const introClass =
+    introStage === 'holding'
+      ? ' hero--intro-holding'
+      : introStage === 'revealing'
+        ? ' hero--intro-revealing'
+        : '';
+
   return (
-    <section id="top" className="hero">
+    <section id="top" className={`hero${introClass}`}>
       <div className="hero-galaxy" aria-hidden="true">
         <ArtCraftGalaxy />
       </div>
@@ -831,255 +847,120 @@ const PROJECTS = [
   },
 ];
 
-let cachedDisplayTransitionSupport;
-function canTransitionDisplay() {
-  if (cachedDisplayTransitionSupport !== undefined) return cachedDisplayTransitionSupport;
-  if (!window.CSS?.supports?.('transition-behavior', 'allow-discrete') || !document.body) {
-    cachedDisplayTransitionSupport = false;
-    return false;
-  }
-  const probe = document.createElement('div');
-  probe.style.cssText = 'transition: display 1s allow-discrete !important; display: block;';
-  document.body.appendChild(probe);
-  getComputedStyle(probe).display;
-  probe.style.display = 'none';
-  cachedDisplayTransitionSupport = getComputedStyle(probe).display === 'block';
-  probe.remove();
-  return cachedDisplayTransitionSupport;
-}
+const GALLERY_SPRING = { type: 'spring', stiffness: 300, damping: 30 };
 
-function supportsTopLayerExit() {
-  return Boolean(window.CSS?.supports?.('overlay', 'auto') && canTransitionDisplay());
-}
+const GALLERY_CHROME_EXIT = {
+  opacity: 0,
+  y: 6,
+  transition: { duration: 0.16, ease: [0.22, 1, 0.36, 1] },
+};
 
-const APP_STORE_SPRING_CSS =
-  'linear(0.0000, 0.0409, 0.1355, 0.2530, 0.3747, 0.4895, 0.5919, 0.6798, 0.7529, 0.8123, 0.8596, 0.8966, 0.9250, 0.9466, 0.9626, 0.9744, 0.9829, 0.9889, 0.9932, 0.9960, 0.9979, 0.9992, 0.9999, 1.0003, 1.0000)';
-
-let cachedSpringEasing;
-function getSpringEasing() {
-  if (cachedSpringEasing) return cachedSpringEasing;
-  cachedSpringEasing =
-    window.CSS?.supports?.('animation-timing-function', 'linear(0, 1)')
-      ? APP_STORE_SPRING_CSS
-      : 'cubic-bezier(0.22, 1, 0.36, 1)';
-  return cachedSpringEasing;
-}
-
-function animateWithWillChange(el, keyframes, options) {
-  if (!el) return null;
-  el.style.willChange = 'transform, opacity';
-  const anim = el.animate(keyframes, options);
-  anim.finished
-    .catch(() => {})
-    .finally(() => {
-      el.style.willChange = '';
-    });
-  return anim;
-}
-
-async function closeTopLayerDialog(dialog, frameEl, triggerEl) {
-  if (!dialog || !dialog.open) return;
-
-  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (!reduced && frameEl) {
-    const sourceTarget =
-      triggerEl?.querySelector?.('.project-screenshot-frame') || triggerEl;
-    const targetRect = sourceTarget?.getBoundingClientRect?.();
-    const frameRect = frameEl.getBoundingClientRect();
-    if (targetRect && frameRect.width > 0 && frameRect.height > 0 && targetRect.width > 0) {
-      const dx = (targetRect.left + targetRect.width / 2 - (frameRect.left + frameRect.width / 2)) * 0.55;
-      const dy = (targetRect.top + targetRect.height / 2 - (frameRect.top + frameRect.height / 2)) * 0.55;
-      animateWithWillChange(
-        frameEl,
-        [
-          { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 1 },
-          { transform: `translate3d(${dx}px, ${dy}px, 0) scale(0.9)`, opacity: 0 },
-        ],
-        {
-          duration: 220,
-          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
-          fill: 'forwards',
-        }
-      );
-    }
-  }
-
-  if (!supportsTopLayerExit()) {
-    dialog.setAttribute('data-closing', '');
-    const animations = dialog.getAnimations({ subtree: true });
-    if (animations.length > 0) {
-      await Promise.race([
-        Promise.allSettled(animations.map((a) => a.finished)),
-        new Promise((resolve) => window.setTimeout(resolve, 400)),
-      ]);
-    }
-    if (!dialog.hasAttribute('data-closing')) return;
-    dialog.removeAttribute('data-closing');
-  }
-  if (dialog.open) dialog.close();
-}
+const SLIDE_VARIANTS = {
+  enter: (dir) => ({
+    x: dir === 0 ? 0 : dir * 44,
+    opacity: dir === 0 ? 1 : 0,
+  }),
+  center: {
+    x: 0,
+    opacity: 1,
+    transition: GALLERY_SPRING,
+  },
+  exit: (dir) => ({
+    x: dir === 0 ? 0 : dir * -44,
+    opacity: 0,
+    transition: { duration: 0.18, ease: [0.22, 1, 0.36, 1] },
+  }),
+};
 
 function ProjectGalleryDialog({ request, onClosed }) {
-  const dialogRef = useRef(null);
-  const frameRef = useRef(null);
-  const headerRef = useRef(null);
-  const captionRef = useRef(null);
-  const imgRef = useRef(null);
-  const thumbsRef = useRef(null);
-  const indicatorRef = useRef(null);
-  const dirRef = useRef(0);
-  const swipeRef = useRef(null);
+  const panelRef = useRef(null);
+  const shellRef = useRef(null);
+  const closeBtnRef = useRef(null);
+  const onClosedRef = useRef(onClosed);
+  onClosedRef.current = onClosed;
+
   const [activeIndex, setActiveIndex] = useState(0);
+  const [navDirection, setNavDirection] = useState(0);
+  const [isAnimating, setIsAnimating] = useState(true);
+  const [isMobileViewport, setIsMobileViewport] = useState(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(max-width: 760px)').matches : false
+  );
+
   const project = request?.project || null;
-  const triggerEl = request?.triggerEl || null;
   const screens = project?.screenshots || [];
-  const current = screens[activeIndex] || screens[0] || null;
   const total = screens.length;
+  const current = screens[activeIndex] || screens[0] || null;
 
-  useLayoutEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
+  const closedRef = useRef(false);
+  const pushedHistoryRef = useRef(false);
+  const closedByPopstateRef = useRef(false);
+  const gestureRef = useRef(null);
 
-    if (project && total > 0) {
-      dirRef.current = 0;
-      setActiveIndex(0);
-      dialog.removeAttribute('data-closing');
-      const wasOpen = dialog.open;
-      if (!wasOpen) {
-        dialog.showModal();
-        window.dispatchEvent(new CustomEvent('portfolio:modal-toggle', { detail: { open: true } }));
-      }
-
-      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      const frame = frameRef.current;
-      if (!reduced && frame && !wasOpen) {
-        const springEasing = getSpringEasing();
-        const sourceNode =
-          triggerEl?.querySelector?.('.project-screenshot-frame') || triggerEl;
-        const fromRect = sourceNode?.getBoundingClientRect?.();
-        const toRect = frame.getBoundingClientRect();
-        if (fromRect && toRect.width > 0 && toRect.height > 0 && fromRect.width > 0) {
-          const dx = fromRect.left + fromRect.width / 2 - (toRect.left + toRect.width / 2);
-          const dy = fromRect.top + fromRect.height / 2 - (toRect.top + toRect.height / 2);
-          const sx = fromRect.width / toRect.width;
-          const sy = fromRect.height / toRect.height;
-
-          frame.getAnimations().forEach((anim) => anim.cancel());
-          animateWithWillChange(
-            frame,
-            [
-              {
-                transform: `translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy})`,
-                opacity: 0.72,
-              },
-              {
-                transform: 'translate3d(0, 0, 0) scale(1, 1)',
-                opacity: 1,
-              },
-            ],
-            {
-              duration: 400,
-              easing: springEasing,
-            }
-          );
-        }
-
-        // Stagger inner chrome arrival cleanly behind the shared frame expansion
-        [
-          [headerRef.current, 35],
-          [captionRef.current, 65],
-          [thumbsRef.current, 95],
-        ].forEach(([node, delay]) => {
-          if (!node) return;
-          node.getAnimations().forEach((anim) => anim.cancel());
-          animateWithWillChange(
-            node,
-            [
-              { opacity: 0, transform: 'translate3d(0, 8px, 0)' },
-              { opacity: 1, transform: 'translate3d(0, 0, 0)' },
-            ],
-            {
-              duration: 280,
-              delay,
-              easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
-              fill: 'backwards',
-            }
-          );
-        });
-      }
-    } else if (dialog.open) {
-      closeTopLayerDialog(dialog, frameRef.current, triggerEl);
-    }
-  }, [request, project, triggerEl, total]);
+  const dragControls = useDragControls();
+  const dragY = useMotionValue(0);
+  const dragBackdropOpacity = useTransform(dragY, [0, 320], [1, 0]);
 
   useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return undefined;
+    const mq = window.matchMedia('(max-width: 760px)');
+    const onChange = () => setIsMobileViewport(mq.matches);
+    onChange();
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
-    const handleCancel = (event) => {
-      if (!supportsTopLayerExit()) {
-        event.preventDefault();
-        closeTopLayerDialog(dialog, frameRef.current, triggerEl);
-      }
-    };
+  const requestClose = useCallback(() => {
+    if (closedRef.current) return;
+    closedRef.current = true;
+    setIsAnimating(true);
 
-    const handleClose = () => {
-      dialog.returnValue = '';
-      dialog.removeAttribute('data-closing');
-      frameRef.current?.getAnimations().forEach((anim) => anim.cancel());
-      window.dispatchEvent(new CustomEvent('portfolio:modal-toggle', { detail: { open: false } }));
-      const animations = dialog.getAnimations({ subtree: true });
-      const settle = animations.length
-        ? Promise.race([
-            Promise.allSettled(animations.map((a) => a.finished)),
-            new Promise((resolve) => window.setTimeout(resolve, 400)),
-          ])
-        : Promise.resolve();
+    if (pushedHistoryRef.current && !closedByPopstateRef.current) {
+      pushedHistoryRef.current = false;
+      window.history.back();
+    }
+    onClosedRef.current?.();
+  }, []);
 
-      settle.then(() => {
-        if (!dialog.open) onClosed();
-      });
-    };
+  // Push history entry for native mobile back-gesture support & focus Close button
+  useEffect(() => {
+    if (!project || total <= 0) return undefined;
 
-    dialog.addEventListener('cancel', handleCancel);
-    dialog.addEventListener('close', handleClose);
+    closedRef.current = false;
+    closedByPopstateRef.current = false;
+    pushedHistoryRef.current = false;
 
-    // Fallback for browsers without native `closedby="any"` support (Safari)
-    let cleanupLightDismiss;
-    if (!('closedBy' in HTMLDialogElement.prototype)) {
-      let pressedOutside = false;
-      const outside = (e) => {
-        const r = dialog.getBoundingClientRect();
-        return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
-      };
-      const onPointerDown = (e) => {
-        pressedOutside = dialog.open && outside(e);
-      };
-      const onPointerUp = (e) => {
-        if (pressedOutside && dialog.open && outside(e)) {
-          closeTopLayerDialog(dialog, frameRef.current, triggerEl);
-        }
-        pressedOutside = false;
-      };
-      dialog.addEventListener('pointerdown', onPointerDown);
-      dialog.addEventListener('pointerup', onPointerUp);
-      cleanupLightDismiss = () => {
-        dialog.removeEventListener('pointerdown', onPointerDown);
-        dialog.removeEventListener('pointerup', onPointerUp);
-      };
+    const currentState = window.history.state;
+    if (!currentState || currentState.projectGallery !== project.index) {
+      window.history.pushState(
+        { ...(currentState || {}), projectGallery: project.index },
+        ''
+      );
+      pushedHistoryRef.current = true;
     }
 
-    return () => {
-      dialog.removeEventListener('cancel', handleCancel);
-      dialog.removeEventListener('close', handleClose);
-      if (cleanupLightDismiss) cleanupLightDismiss();
+    const onPopState = () => {
+      if (closedRef.current) return;
+      closedByPopstateRef.current = true;
+      pushedHistoryRef.current = false;
+      closedRef.current = true;
+      setIsAnimating(true);
+      onClosedRef.current?.();
     };
-  }, [onClosed, triggerEl]);
+
+    window.addEventListener('popstate', onPopState);
+    const rafId = window.requestAnimationFrame(() => {
+      closeBtnRef.current?.focus({ preventScroll: true });
+    });
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener('popstate', onPopState);
+    };
+  }, [project, total]);
 
   const selectScreen = useCallback(
     (nextIndex, explicitDir = 0) => {
       if (total <= 1 || nextIndex === activeIndex) return;
-      dirRef.current = explicitDir || (nextIndex > activeIndex ? 1 : -1);
+      setNavDirection(explicitDir || (nextIndex > activeIndex ? 1 : -1));
       setActiveIndex(nextIndex);
     },
     [activeIndex, total]
@@ -1088,228 +969,350 @@ function ProjectGalleryDialog({ request, onClosed }) {
   const step = useCallback(
     (delta) => {
       if (total <= 1) return;
-      dirRef.current = delta > 0 ? 1 : -1;
+      setNavDirection(delta > 0 ? 1 : -1);
       setActiveIndex((prev) => (prev + delta + total) % total);
     },
     [total]
   );
 
+  // Keyboard handling: Esc dismiss, ArrowLeft/ArrowRight navigation, Tab focus trap
   useEffect(() => {
-    if (!project || total <= 1) return undefined;
+    if (!project || total <= 0) return undefined;
+
     const onKeyDown = (event) => {
-      if (event.key === 'ArrowRight') {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        requestClose();
+        return;
+      }
+
+      if (total > 1 && event.key === 'ArrowRight') {
         event.preventDefault();
         step(1);
-      } else if (event.key === 'ArrowLeft') {
+        return;
+      }
+
+      if (total > 1 && event.key === 'ArrowLeft') {
         event.preventDefault();
         step(-1);
+        return;
+      }
+
+      if (event.key === 'Tab' && panelRef.current) {
+        const focusables = Array.from(
+          panelRef.current.querySelectorAll(
+            'button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+          )
+        );
+        if (!focusables.length) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (event.shiftKey && (!panelRef.current.contains(document.activeElement) || document.activeElement === first)) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && (!panelRef.current.contains(document.activeElement) || document.activeElement === last)) {
+          event.preventDefault();
+          first.focus();
+        }
       }
     };
+
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [project, total, step]);
+  }, [project, total, step, requestClose]);
 
+  // Preload adjacent slides on mobile, remaining slides on desktop
   useEffect(() => {
     if (!project || total <= 1) return undefined;
-    const preloaded = screens.slice(1).map((item) => {
+
+    const isCompactOrTouch = window.matchMedia('(max-width: 760px), (hover: none)').matches;
+    const targets = isCompactOrTouch
+      ? [screens[(activeIndex + 1) % total], screens[(activeIndex - 1 + total) % total]]
+      : screens.filter((_, idx) => idx !== activeIndex);
+
+    const seen = new Set([current?.src]);
+    const preloaded = [];
+    targets.forEach((item) => {
+      if (!item?.src || seen.has(item.src)) return;
+      seen.add(item.src);
       const preloadImg = new Image();
       preloadImg.decoding = 'async';
       preloadImg.src = item.src;
-      return preloadImg;
+      preloaded.push(preloadImg);
     });
+
     return () => {
       preloaded.length = 0;
     };
-  }, [project, screens, total]);
+  }, [project, screens, total, activeIndex, current]);
 
-  useLayoutEffect(() => {
-    const dir = dirRef.current;
-    const img = imgRef.current;
-    if (!project || !img || dir === 0) return;
+  if (!project || !current) return null;
 
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    img.getAnimations().forEach((anim) => anim.cancel());
-    if (reduced) {
-      img.animate([{ opacity: 0 }, { opacity: 1 }], {
-        duration: 120,
-        easing: 'ease-out',
-      });
-    } else {
-      animateWithWillChange(
-        img,
-        [
-          { opacity: 0, transform: `translate3d(${dir * 24}px, 0, 0) scale(0.992)` },
-          { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' },
-        ],
-        {
-          duration: 300,
-          easing: getSpringEasing(),
-        }
-      );
-    }
-  }, [activeIndex, project]);
-
-  useLayoutEffect(() => {
-    const container = thumbsRef.current;
-    const indicator = indicatorRef.current;
-    if (!container || !indicator || !project || total <= 1) return undefined;
-
-    const placeIndicator = (instant = false) => {
-      const activeBtn = container.querySelector('.pg-thumb.is-active');
-      if (!activeBtn) return;
-      const x = activeBtn.offsetLeft;
-      const y = activeBtn.offsetTop;
-      const w = activeBtn.offsetWidth;
-      if (instant) indicator.style.transitionDuration = '0ms';
-      indicator.style.width = `${w}px`;
-      indicator.style.transform = `translate3d(${x}px, ${y}px, 0)`;
-      if (instant) {
-        indicator.getBoundingClientRect();
-        indicator.style.transitionDuration = '';
-      }
-    };
-
-    placeIndicator(dirRef.current === 0);
-
-    if (typeof ResizeObserver === 'undefined') return undefined;
-    const ro = new ResizeObserver(() => placeIndicator(true));
-    ro.observe(container);
-    return () => ro.disconnect();
-  }, [activeIndex, project, total]);
-
-  const handleSwipeStart = (event) => {
-    if (total <= 1) return;
-    swipeRef.current = { x: event.clientX, y: event.clientY };
+  const handleHeaderDragStart = (event) => {
+    if (!isMobileViewport || event.button > 0) return;
+    if (event.target instanceof Element && event.target.closest('button')) return;
+    if (shellRef.current && shellRef.current.scrollTop > 2) return;
+    dragControls.start(event);
   };
 
-  const handleSwipeEnd = (event) => {
-    const start = swipeRef.current;
-    swipeRef.current = null;
-    if (!start || total <= 1) return;
-    const dx = event.clientX - start.x;
-    const dy = event.clientY - start.y;
+  const handleFramePointerDown = (event) => {
+    if (event.button > 0) return;
+    gestureRef.current = {
+      x: event.clientX,
+      y: event.clientY,
+      axis: null,
+      downEvent: event,
+    };
+  };
+
+  const handleFramePointerMove = (event) => {
+    const g = gestureRef.current;
+    if (!g || g.axis) return;
+    const dx = event.clientX - g.x;
+    const dy = event.clientY - g.y;
+    if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+
+    if (Math.abs(dx) > Math.abs(dy) * 1.15) {
+      g.axis = 'x';
+    } else if (dy > 8 && isMobileViewport && (!shellRef.current || shellRef.current.scrollTop <= 2)) {
+      g.axis = 'y';
+      dragControls.start(g.downEvent);
+    }
+  };
+
+  const handleFramePointerEnd = (event) => {
+    const g = gestureRef.current;
+    gestureRef.current = null;
+    if (!g || g.axis === 'y' || total <= 1) return;
+    const dx = event.clientX - g.x;
+    const dy = event.clientY - g.y;
     if (Math.abs(dx) > 44 && Math.abs(dx) > Math.abs(dy) * 1.4) {
       step(dx < 0 ? 1 : -1);
     }
   };
 
+  const handleDragEnd = (_, info) => {
+    setIsAnimating(false);
+    if (info.offset.y > 120 || info.velocity.y > 500) {
+      requestClose();
+    }
+  };
+
+  const sharedLayoutId = activeIndex === 0 ? `pg-frame-${project.index}` : undefined;
+
   return (
-    <dialog
-      ref={dialogRef}
-      className="project-gallery-dialog"
-      closedby="any"
+    <div
+      className="pg-overlay"
+      role="dialog"
+      aria-modal="true"
       aria-labelledby="project-gallery-title"
       data-lenis-prevent
     >
-      {project && current ? (
-        <div className="pg-shell">
-          <header ref={headerRef} className="pg-header">
-            <div className="pg-title-group">
-              <span className="hud-label pg-meta">
-                {project.index} / {project.category} ·{' '}
-                <span className="pg-meta-count">
-                  {String(activeIndex + 1).padStart(2, '0')} / {String(total).padStart(2, '0')}
+      <motion.div
+        className="pg-backdrop"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1, transition: { duration: 0.24, ease: [0.22, 1, 0.36, 1] } }}
+        exit={{ opacity: 0, transition: { duration: 0.22, ease: [0.22, 1, 0.36, 1] } }}
+        onClick={requestClose}
+        aria-hidden="true"
+      >
+        <motion.div
+          className="pg-backdrop-fill"
+          style={isMobileViewport ? { opacity: dragBackdropOpacity } : undefined}
+        />
+      </motion.div>
+
+      <motion.div
+        ref={panelRef}
+        className={`pg-panel${isAnimating ? ' is-animating' : ''}`}
+        drag={isMobileViewport ? 'y' : false}
+        dragControls={dragControls}
+        dragListener={false}
+        dragDirectionLock
+        dragConstraints={{ top: 0 }}
+        dragElastic={0.2}
+        dragSnapToOrigin
+        style={isMobileViewport ? { y: dragY } : undefined}
+        onDragStart={() => setIsAnimating(true)}
+        onDragEnd={handleDragEnd}
+        exit={isMobileViewport ? { opacity: 0, transition: { duration: 0.22 } } : undefined}
+      >
+        <motion.div
+          className="pg-panel-chrome"
+          aria-hidden="true"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1, transition: { duration: 0.22, ease: [0.22, 1, 0.36, 1] } }}
+          exit={{ opacity: 0, transition: { duration: 0.16, ease: [0.22, 1, 0.36, 1] } }}
+        />
+
+        <div ref={shellRef} className="pg-shell">
+          <motion.header
+            className="pg-header"
+            onPointerDown={handleHeaderDragStart}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0, transition: { ...GALLERY_SPRING, delay: 0.04 } }}
+            exit={{ opacity: 0, y: 6, transition: { duration: 0.14, delay: 0.03, ease: [0.22, 1, 0.36, 1] } }}
+          >
+            {isMobileViewport ? (
+              <div className="pg-drag-handle" aria-hidden="true">
+                <span />
+              </div>
+            ) : null}
+
+            <div className="pg-header-row">
+              <div className="pg-title-group">
+                <span className="hud-label pg-meta">
+                  {project.index} / {project.category} ·{' '}
+                  <span className="pg-meta-count" aria-live="polite" aria-atomic="true">
+                    {String(activeIndex + 1).padStart(2, '0')} / {String(total).padStart(2, '0')}
+                  </span>
                 </span>
-              </span>
-              <h1 id="project-gallery-title" className="display pg-title">
-                {project.name} — {current.label}
-              </h1>
-            </div>
+                <h1 id="project-gallery-title" className="display pg-title">
+                  {project.name} — {current.label}
+                </h1>
+              </div>
 
-            <div className="pg-controls">
-              {total > 1 ? (
-                <div className="pg-nav-group" role="group" aria-label="Navigate screenshots">
-                  <button
-                    type="button"
-                    className="pg-icon-btn"
-                    onClick={() => step(-1)}
-                    aria-label="Previous screenshot"
-                  >
-                    <IconChevronLeft />
-                  </button>
-                  <button
-                    type="button"
-                    className="pg-icon-btn"
-                    onClick={() => step(1)}
-                    aria-label="Next screenshot"
-                  >
-                    <IconChevronRight />
-                  </button>
-                </div>
-              ) : null}
+              <div className="pg-controls">
+                <button
+                  ref={closeBtnRef}
+                  type="button"
+                  className="pg-close-btn hud-label"
+                  onClick={requestClose}
+                  aria-label="Close screenshot gallery"
+                >
+                  Close
+                  <IconClose />
+                </button>
 
-              <button
-                type="button"
-                className="pg-close-btn hud-label"
-                onClick={() => closeTopLayerDialog(dialogRef.current, frameRef.current, triggerEl)}
-                autoFocus
-                aria-label="Close screenshot gallery"
-              >
-                Close
-                <IconClose />
-              </button>
+                {total > 1 ? (
+                  <div className="pg-nav-group" role="group" aria-label="Navigate screenshots">
+                    <button
+                      type="button"
+                      className="pg-icon-btn"
+                      onClick={() => step(-1)}
+                      aria-label="Previous screenshot"
+                    >
+                      <IconChevronLeft />
+                    </button>
+                    <button
+                      type="button"
+                      className="pg-icon-btn"
+                      onClick={() => step(1)}
+                      aria-label="Next screenshot"
+                    >
+                      <IconChevronRight />
+                    </button>
+                  </div>
+                ) : null}
+              </div>
             </div>
-          </header>
+          </motion.header>
 
           <figure className="pg-stage">
-            <div
-              ref={frameRef}
-              className="pg-frame"
-              onPointerDown={handleSwipeStart}
-              onPointerUp={handleSwipeEnd}
-              onPointerCancel={() => { swipeRef.current = null; }}
+            <motion.div
+              className="pg-stage-surface"
+              aria-hidden="true"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1, transition: { duration: 0.22, ease: [0.22, 1, 0.36, 1] } }}
+              exit={{ opacity: 0, transition: { duration: 0.16, ease: [0.22, 1, 0.36, 1] } }}
+            />
+
+            <motion.div
+              className={`pg-frame${isAnimating ? ' is-animating' : ''}`}
+              layoutId={sharedLayoutId}
+              transition={GALLERY_SPRING}
+              initial={activeIndex === 0 ? false : { opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1, transition: GALLERY_SPRING }}
+              exit={
+                activeIndex === 0
+                  ? undefined
+                  : { opacity: 0, scale: 0.94, transition: { duration: 0.2, ease: [0.22, 1, 0.36, 1] } }
+              }
+              onLayoutAnimationStart={() => setIsAnimating(true)}
+              onLayoutAnimationComplete={() => setIsAnimating(false)}
+              onPointerDown={handleFramePointerDown}
+              onPointerMove={handleFramePointerMove}
+              onPointerUp={handleFramePointerEnd}
+              onPointerCancel={() => { gestureRef.current = null; }}
             >
-              <img
-                ref={imgRef}
-                key={current.src}
-                src={current.src}
-                alt={`${project.name} — ${current.label}`}
-                className="pg-image"
-                decoding="sync"
-                draggable={false}
-              />
-            </div>
-            <figcaption ref={captionRef} className="pg-caption">
+              <AnimatePresence initial={false} mode="popLayout" custom={navDirection}>
+                <motion.img
+                  key={current.src}
+                  custom={navDirection}
+                  variants={SLIDE_VARIANTS}
+                  initial="enter"
+                  animate="center"
+                  exit="exit"
+                  src={current.src}
+                  alt={`${project.name} — ${current.label}`}
+                  className="pg-image"
+                  decoding="async"
+                  draggable={false}
+                />
+              </AnimatePresence>
+            </motion.div>
+
+            <motion.figcaption
+              className="pg-caption"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0, transition: { ...GALLERY_SPRING, delay: 0.08 } }}
+              exit={{ opacity: 0, y: 6, transition: { duration: 0.14, delay: 0.015, ease: [0.22, 1, 0.36, 1] } }}
+            >
               <span className="hud-label pg-caption-index">
                 Screen {String(activeIndex + 1).padStart(2, '0')}
               </span>
               <p className="pg-caption-text">{current.caption}</p>
-            </figcaption>
+            </motion.figcaption>
           </figure>
 
           {total > 1 ? (
-            <div ref={thumbsRef} className="pg-thumbs" role="group" aria-label="All project screenshots">
-              <span ref={indicatorRef} className="pg-thumb-indicator" aria-hidden="true" />
+            <motion.div
+              className="pg-thumbs"
+              role="group"
+              aria-label="All project screenshots"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0, transition: { ...GALLERY_SPRING, delay: 0.11 } }}
+              exit={GALLERY_CHROME_EXIT}
+            >
               {screens.map((item, i) => {
                 const isSelected = i === activeIndex;
                 return (
-                  <button
+                  <motion.button
                     key={item.src}
                     type="button"
                     className={`pg-thumb${isSelected ? ' is-active' : ''}`}
+                    whileTap={{ scale: 0.98 }}
                     onClick={() => selectScreen(i)}
                     aria-current={isSelected ? 'true' : undefined}
                   >
+                    {isSelected ? (
+                      <motion.span
+                        layoutId="pg-thumb-indicator"
+                        className="pg-thumb-indicator"
+                        transition={GALLERY_SPRING}
+                        aria-hidden="true"
+                      />
+                    ) : null}
                     <div className="pg-thumb-frame">
                       <img
                         src={item.thumb || item.src}
                         alt=""
                         className="pg-thumb-img"
-                        decoding="sync"
+                        decoding="async"
                       />
                     </div>
                     <span className="hud-label pg-thumb-label">
                       <em>{String(i + 1).padStart(2, '0')}</em>
                       <span className="pg-thumb-name">{item.label}</span>
                     </span>
-                  </button>
+                  </motion.button>
                 );
               })}
-            </div>
+            </motion.div>
           ) : null}
         </div>
-      ) : null}
-    </dialog>
+      </motion.div>
+    </div>
   );
 }
 
@@ -1348,9 +1351,10 @@ function ProjectCard({ project, index, onOpenGallery }) {
       <div className="project-media">
         {leadSrc ? (
           hasGallery ? (
-            <button
+            <motion.button
               type="button"
               className="project-media-trigger"
+              whileTap={{ scale: 0.98 }}
               onClick={(event) => onOpenGallery(project, event.currentTarget)}
               onPointerEnter={handleTriggerPointerEnter}
               onPointerMove={handleTriggerPointerMove}
@@ -1358,14 +1362,20 @@ function ProjectCard({ project, index, onOpenGallery }) {
               aria-label={`Open ${project.name} gallery (${screens.length} screenshots)`}
             >
               <span className="project-screenshot-frame">
-                <img
-                  src={leadSrc}
-                  alt={`${project.name} application interface`}
-                  className="project-screenshot"
-                  loading="lazy"
-                  decoding="async"
-                />
-                <span className="project-media-sheen" aria-hidden="true" />
+                <motion.span
+                  className="project-screenshot-layer"
+                  layoutId={`pg-frame-${project.index}`}
+                  transition={GALLERY_SPRING}
+                >
+                  <img
+                    src={leadSrc}
+                    alt={`${project.name} application interface`}
+                    className="project-screenshot"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                  <span className="project-media-sheen" aria-hidden="true" />
+                </motion.span>
               </span>
               <span className="project-media-bar">
                 <span className="hud-label">
@@ -1376,7 +1386,7 @@ function ProjectCard({ project, index, onOpenGallery }) {
                   <IconArrowUpRight />
                 </span>
               </span>
-            </button>
+            </motion.button>
           ) : (
             <img
               src={leadSrc}
@@ -1824,10 +1834,28 @@ function Footer() {
 /* App                                                                 */
 /* ------------------------------------------------------------------ */
 
+const INTRO_SEEN_KEY = 'mukesh-portfolio-intro-seen';
+
+function shouldPlayInitialIntro() {
+  if (typeof window === 'undefined') return false;
+  try {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
+    return window.sessionStorage.getItem(INTRO_SEEN_KEY) !== '1';
+  } catch (_) {
+    return false;
+  }
+}
+
 export default function App() {
   const [toastMessage, setToastMessage] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const [galleryRequest, setGalleryRequest] = useState(null);
+  const [introActive, setIntroActive] = useState(shouldPlayInitialIntro);
+  const [introStage, setIntroStage] = useState(() => (shouldPlayInitialIntro() ? 'holding' : 'idle'));
+  const [introRunId, setIntroRunId] = useState(0);
+  const introActiveRef = useRef(introActive);
+  introActiveRef.current = introActive;
+  const revealSettleTimerRef = useRef(null);
   const [theme, setTheme] = useState(() => {
     try {
       const saved = localStorage.getItem('mukesh-portfolio-theme');
@@ -1911,12 +1939,84 @@ export default function App() {
   useEffect(() => {
     let cleanup;
     const rafId = requestAnimationFrame(() => {
-      cleanup = initPortfolioAnimations();
+      cleanup = initPortfolioAnimations({ skipHeroIntro: introActiveRef.current });
+      if (introActiveRef.current) {
+        setPortfolioSmoothScrollPaused(true);
+      }
     });
     return () => {
       cancelAnimationFrame(rafId);
       if (cleanup) cleanup();
     };
+  }, []);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (introActive) {
+      root.classList.add('intro-active');
+      document.body.classList.add('intro-open');
+      setPortfolioSmoothScrollPaused(true);
+      try {
+        window.sessionStorage.setItem(INTRO_SEEN_KEY, '1');
+      } catch (_) {}
+    } else {
+      root.classList.remove('intro-active');
+      document.body.classList.remove('intro-open');
+      if (!scrollLockRef.current) {
+        setPortfolioSmoothScrollPaused(false);
+      }
+    }
+    return () => {
+      root.classList.remove('intro-active');
+      document.body.classList.remove('intro-open');
+    };
+  }, [introActive]);
+
+  useEffect(() => () => {
+    if (revealSettleTimerRef.current) {
+      window.clearTimeout(revealSettleTimerRef.current);
+      revealSettleTimerRef.current = null;
+    }
+  }, []);
+
+  const handleIntroReveal = useCallback(() => {
+    if (revealSettleTimerRef.current) {
+      window.clearTimeout(revealSettleTimerRef.current);
+    }
+    setIntroStage('revealing');
+    revealSettleTimerRef.current = window.setTimeout(() => {
+      setIntroStage('idle');
+      revealSettleTimerRef.current = null;
+    }, 2250);
+  }, []);
+
+  const handleIntroFinish = useCallback(() => {
+    setIntroActive(false);
+    setPortfolioSmoothScrollPaused(false);
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    window.requestAnimationFrame(() => {
+      window.dispatchEvent(new Event('scroll'));
+      window.dispatchEvent(new Event('resize'));
+    });
+  }, []);
+
+  const handleReplayIntro = useCallback(() => {
+    if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return;
+    }
+    if (revealSettleTimerRef.current) {
+      window.clearTimeout(revealSettleTimerRef.current);
+      revealSettleTimerRef.current = null;
+    }
+    setMenuOpen(false);
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    window.dispatchEvent(new Event('scroll'));
+    document.documentElement.classList.add('intro-active');
+    document.body.classList.add('intro-open');
+    setPortfolioSmoothScrollPaused(true);
+    setIntroStage('holding');
+    setIntroRunId((prev) => prev + 1);
+    setIntroActive(true);
   }, []);
 
   useEffect(() => {
@@ -1947,43 +2047,137 @@ export default function App() {
     }
   };
 
-  const handleOpenGallery = useCallback((project, triggerEl) => {
-    setGalleryRequest({ project, triggerEl, key: Date.now() });
+  const scrollLockRef = useRef(null);
+  const lastTriggerRef = useRef(null);
+
+  const lockBodyScroll = useCallback(() => {
+    if (scrollLockRef.current) return;
+    const savedY = window.scrollY || 0;
+    const scrollbarGap = Math.max(0, window.innerWidth - document.documentElement.clientWidth);
+    scrollLockRef.current = {
+      savedY,
+      prevBodyStyle: {
+        position: document.body.style.position,
+        top: document.body.style.top,
+        left: document.body.style.left,
+        right: document.body.style.right,
+        width: document.body.style.width,
+        overflow: document.body.style.overflow,
+        paddingRight: document.body.style.paddingRight,
+      },
+    };
+    setPortfolioSmoothScrollPaused(true);
+    document.documentElement.style.setProperty('--scrollbar-gap', `${scrollbarGap}px`);
+    document.body.classList.add('gallery-open');
+    document.body.style.position = 'fixed';
+    document.body.style.top = `-${savedY}px`;
+    document.body.style.left = '0';
+    document.body.style.right = '0';
+    document.body.style.width = '100%';
+    document.body.style.overflow = 'hidden';
+    if (scrollbarGap > 0) {
+      document.body.style.paddingRight = `${scrollbarGap}px`;
+    }
   }, []);
+
+  const unlockBodyScroll = useCallback(() => {
+    const saved = scrollLockRef.current;
+    if (!saved) return;
+    scrollLockRef.current = null;
+    const { savedY, prevBodyStyle } = saved;
+    Object.assign(document.body.style, prevBodyStyle);
+    document.body.classList.remove('gallery-open');
+    document.documentElement.style.removeProperty('--scrollbar-gap');
+    window.scrollTo({ top: savedY, behavior: 'instant' });
+    setPortfolioSmoothScrollPaused(false);
+  }, []);
+
+  useEffect(() => () => {
+    unlockBodyScroll();
+  }, [unlockBodyScroll]);
+
+  const handleOpenGallery = useCallback(
+    (project, triggerEl) => {
+      lastTriggerRef.current = triggerEl || null;
+      lockBodyScroll();
+      setGalleryRequest({ project, triggerEl, key: Date.now() });
+    },
+    [lockBodyScroll]
+  );
 
   const handleCloseGallery = useCallback(() => {
     setGalleryRequest(null);
   }, []);
 
+  const handleGalleryExitComplete = useCallback(() => {
+    unlockBodyScroll();
+    lastTriggerRef.current?.focus?.({ preventScroll: true });
+    lastTriggerRef.current = null;
+  }, [unlockBodyScroll]);
+
+  const isGalleryOpen = Boolean(galleryRequest);
+
   return (
-    <>
-      <a href="#main" className="skip-link hud-label">Skip to content</a>
-      <TopProgress />
-      <ScrollRuler />
-      <DockChrome />
-      <CopyToast toastMessage={toastMessage} />
-      <Navigation
+    <MotionConfig reducedMotion="user">
+      <div
+        className="page-inert-root"
+        inert={isGalleryOpen || introStage === 'holding' || undefined}
+      >
+        <a href="#main" className="skip-link hud-label">Skip to content</a>
+        <TopProgress />
+        <ScrollRuler />
+        <DockChrome />
+        <CopyToast toastMessage={toastMessage} />
+        <Navigation
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          menuOpen={menuOpen}
+          onToggleMenu={(force) => {
+            setMenuOpen((prev) => (typeof force === 'boolean' ? force : !prev));
+          }}
+        />
+
+        <main id="main" tabIndex={-1}>
+          <Hero introStage={introStage} />
+          <ProjectsSection onOpenGallery={handleOpenGallery} />
+          <SkillsSection />
+          <AboutSection />
+          <ContactSection onCopyEmail={handleCopyEmail} />
+        </main>
+
+        <Footer />
+      </div>
+
+      {!introActive && !isGalleryOpen && !menuOpen ? (
+        <button
+          type="button"
+          className="intro-replay"
+          onClick={handleReplayIntro}
+          aria-label="Replay landing intro animation"
+        >
+          <span aria-hidden="true">↻</span>
+          <span>Replay intro</span>
+        </button>
+      ) : null}
+
+      <IntroGalaxy
+        key={introRunId}
+        active={introActive}
         theme={theme}
         onToggleTheme={toggleTheme}
-        menuOpen={menuOpen}
-        onToggleMenu={(force) => {
-          setMenuOpen((prev) => (typeof force === 'boolean' ? force : !prev));
-        }}
+        onReveal={handleIntroReveal}
+        onFinish={handleIntroFinish}
       />
 
-      <main id="main" tabIndex={-1}>
-        <Hero />
-        <ProjectsSection onOpenGallery={handleOpenGallery} />
-        <SkillsSection />
-        <AboutSection />
-        <ContactSection onCopyEmail={handleCopyEmail} />
-      </main>
-
-      <Footer />
-      <ProjectGalleryDialog
-        request={galleryRequest}
-        onClosed={handleCloseGallery}
-      />
-    </>
+      <AnimatePresence onExitComplete={handleGalleryExitComplete}>
+        {galleryRequest ? (
+          <ProjectGalleryDialog
+            key="project-gallery-overlay"
+            request={galleryRequest}
+            onClosed={handleCloseGallery}
+          />
+        ) : null}
+      </AnimatePresence>
+    </MotionConfig>
   );
 }
