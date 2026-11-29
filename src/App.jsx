@@ -773,9 +773,51 @@ const PROJECTS = [
     category: 'Inventory & Order Management',
     name: 'FlowStock',
     status: 'In progress',
-    // TODO: Add screenshot paths (16:10) in screenshots: [{ src, label, caption }]
-    screenshot: '',
-    screenshots: [],
+    screenshot: '/screenshots/flowstock/operations-cockpit.webp',
+    screenshots: [
+      {
+        src: '/screenshots/flowstock/operations-cockpit.webp',
+        thumb: '/screenshots/flowstock/operations-cockpit-thumb.webp',
+        label: 'Operations Cockpit',
+        caption: 'Multi-facility executive cockpit with real-time inventory valuations, stockout runway alerts, and capacity gauges.',
+      },
+      {
+        src: '/screenshots/flowstock/order-orchestration.webp',
+        thumb: '/screenshots/flowstock/order-orchestration-thumb.webp',
+        label: 'Order Allocation',
+        caption: 'Sales order processing console with lifecycle state validation, SKU reservations, and dispatch fulfillment.',
+      },
+      {
+        src: '/screenshots/flowstock/gst-invoicing.webp',
+        thumb: '/screenshots/flowstock/gst-invoicing-thumb.webp',
+        label: 'GST Invoicing',
+        caption: 'B2B GST tax invoice engine tracking collections, receivables, payment status, and ledger postings.',
+      },
+      {
+        src: '/screenshots/flowstock/warehouse-bins.webp',
+        thumb: '/screenshots/flowstock/warehouse-bins-thumb.webp',
+        label: 'Warehouses & Stock',
+        caption: 'Multi-facility warehouse capacity monitor and inter-depot stock transfer lifecycle tracking.',
+      },
+      {
+        src: '/screenshots/flowstock/carrier-logistics.webp',
+        thumb: '/screenshots/flowstock/carrier-logistics-thumb.webp',
+        label: 'Carrier Logistics',
+        caption: 'Shipment dispatch manifest tracking AWB numbers, freight spend, and delivery checkpoints.',
+      },
+      {
+        src: '/screenshots/flowstock/landing-hero.webp',
+        thumb: '/screenshots/flowstock/landing-hero-thumb.webp',
+        label: 'Landing Overview',
+        caption: 'Overview introducing the double-entry inventory ledger, carrier integrations, and forecasting architecture.',
+      },
+      {
+        src: '/screenshots/flowstock/login.webp',
+        thumb: '/screenshots/flowstock/login-thumb.webp',
+        label: 'Tenant Sign-In',
+        caption: 'JWT-authenticated multi-tenant login portal supporting role-based organization access.',
+      },
+    ],
     // TODO: Add deployed live demo URL when hosted
     liveUrl: '',
     codeUrl: 'https://github.com/joshimukesh-15/FlowStock',
