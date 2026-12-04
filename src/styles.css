@@ -717,57 +717,17 @@ html.theme-anim body * {
 .hero-galaxy {
   position: absolute;
   inset: 0;
-  pointer-events: auto;
+  pointer-events: none;
   z-index: 1;
 }
 
-.hero-webgl-canvas-container {
+.hero-galaxy-canvas {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  opacity: 0.95;
-  pointer-events: auto;
-  z-index: 1;
-}
-
-.webgl-tile-floating-tooltip {
-  position: fixed;
-  transform: translate(-50%, -100%);
-  padding: 6px 10px;
-  border: 1px solid var(--line-strong);
-  background: var(--bg-raised);
-  box-shadow: 0 10px 34px color-mix(in srgb, var(--ink) 16%, transparent);
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  align-items: center;
-  white-space: nowrap;
+  display: block;
   pointer-events: none;
-  z-index: 9999;
-  animation: tooltip-pop 0.15s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-@keyframes tooltip-pop {
-  from { opacity: 0; transform: translate(-50%, -85%) scale(0.95); }
-  to { opacity: 1; transform: translate(-50%, -100%) scale(1); }
-}
-
-.tooltip-name {
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--ink);
-  line-height: 1.2;
-}
-
-.tooltip-sub {
-  font-family: var(--font-body);
-  font-size: 0.75rem;
-  color: var(--muted);
-  line-height: 1.25;
 }
 
 .hero-scrim {
@@ -1041,8 +1001,7 @@ html.theme-anim body * {
   color: inherit;
   text-align: left;
   cursor: pointer;
-  overflow: hidden;
-  transition: border-color 150ms var(--ease-snappy), transform 200ms var(--ease-out-expo);
+  transition: border-color 150ms var(--ease-snappy);
 }
 
 .project-media-trigger:focus-visible {
@@ -1064,10 +1023,6 @@ html.theme-anim body * {
 }
 
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .project-media-trigger:hover {
-    transform: translateY(-2px);
-  }
-
   .project-media-trigger:hover .project-media-sheen {
     opacity: 1;
   }
@@ -1077,6 +1032,8 @@ html.theme-anim body * {
   position: absolute;
   inset: 0;
   display: block;
+  overflow: hidden;
+  background: var(--bg-sunken);
 }
 
 .project-media-trigger .project-screenshot {
@@ -1084,7 +1041,8 @@ html.theme-anim body * {
   width: 100%;
   height: 100%;
   aspect-ratio: auto;
-  object-fit: cover;
+  object-fit: contain;
+  background: var(--bg-sunken);
   display: block;
 }
 
@@ -1093,38 +1051,7 @@ html.theme-anim body * {
   position: relative;
   width: 100%;
   aspect-ratio: 16 / 10;
-  overflow: hidden;
-  contain: layout paint;
   background: var(--bg-sunken);
-  transition: transform 420ms var(--ease-out-expo);
-}
-
-@keyframes project-parallax {
-  from {
-    transform: translateY(-2.5%);
-  }
-  to {
-    transform: translateY(0%);
-  }
-}
-
-@supports ((animation-timeline: view()) and (animation-range: entry)) {
-  @media (prefers-reduced-motion: no-preference) {
-    .project-media-trigger .project-screenshot {
-      height: 103.5%;
-      animation: project-parallax linear both;
-      animation-timeline: view();
-      animation-range: entry 0% exit 100%;
-      will-change: transform;
-    }
-  }
-}
-
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .project-media-trigger:hover .project-screenshot-frame,
-  .project-media-trigger:focus-visible .project-screenshot-frame {
-    transform: scale(1.024);
-  }
 }
 
 .project-media-bar {
@@ -1169,7 +1096,8 @@ html.theme-anim body * {
 }
 
 .project-screenshot {
-  object-fit: cover;
+  object-fit: contain;
+  background: var(--bg-sunken);
   display: block;
 }
 
@@ -2251,10 +2179,17 @@ html.theme-anim body * {
   touch-action: pan-y;
 }
 
+.pg-frame-content {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
 .pg-image {
   width: 100%;
   height: 100%;
   object-fit: contain;
+  background: var(--bg-sunken);
   display: block;
   user-select: none;
   -webkit-user-drag: none;
@@ -2797,5 +2732,300 @@ html.intro-active .hero.hero--intro-revealing {
   .intro-galaxy,
   .intro-replay {
     display: none;
+  }
+}
+
+/* ================================================================== */
+/* Page Chrome & Section Typography (Merged from artcraft.css)        */
+/* ================================================================== */
+
+.hero-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: clamp(18px, 2.4vw, 28px);
+  padding: 6px 14px;
+  border: 1px solid var(--line-strong);
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  color: var(--ink);
+}
+
+.hero-badge i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+  flex-shrink: 0;
+}
+
+.section + .section {
+  border-top: 0;
+}
+
+.section--tint + .section,
+.section + .section--tint {
+  border-top: 1px solid var(--line);
+}
+
+.hero-wordmark.is-docked {
+  visibility: hidden;
+}
+
+.dock-mark {
+  position: fixed;
+  top: calc(var(--nav-h) + 30px);
+  right: 88px;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  color: var(--ink-strong);
+  text-decoration: none;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.dock-mark.is-on {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.dock-mark-word {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-stretch: 125%;
+  font-size: 1.5rem;
+  line-height: 0.95;
+  letter-spacing: -0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.dm-letter {
+  display: inline-block;
+}
+
+.dm-space {
+  display: inline-block;
+  width: 0.24em;
+}
+
+.dock-section {
+  margin-top: 4px;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-stretch: 125%;
+  font-size: 1.85rem;
+  line-height: 0.95;
+  letter-spacing: -0.03em;
+  text-transform: uppercase;
+  color: var(--accent-ink);
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 220ms var(--ease-out-expo), transform 220ms var(--ease-out-expo);
+}
+
+.dock-section.is-visible {
+  opacity: 1;
+  transform: none;
+}
+
+.side-nav {
+  position: fixed;
+  right: 88px;
+  bottom: 34px;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  pointer-events: none;
+}
+
+.side-nav a {
+  pointer-events: auto;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-stretch: 125%;
+  font-size: clamp(0.95rem, 1.15vw, 1.25rem);
+  line-height: 1.25;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  text-decoration: none;
+  color: var(--muted);
+  transition: color 180ms ease;
+}
+
+.side-nav a:hover,
+.side-nav a.is-active {
+  color: var(--ink-strong);
+}
+
+.side-nav a.is-active {
+  visibility: hidden;
+  pointer-events: none;
+  color: var(--accent-ink);
+}
+
+.rail-label {
+  position: fixed;
+  right: 20px;
+  top: 54%;
+  z-index: 30;
+  writing-mode: vertical-rl;
+  transform: translateY(-50%) rotate(180deg);
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-stretch: 125%;
+  font-size: 1.5rem;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--muted);
+  opacity: 0;
+  transition: opacity 220ms ease;
+  pointer-events: none;
+}
+
+.rail-label.is-visible {
+  opacity: 0.55;
+}
+
+.page-ruler {
+  position: fixed;
+  top: var(--nav-h);
+  right: 0;
+  bottom: 0;
+  width: 88px;
+  z-index: 35;
+  overflow: hidden;
+  pointer-events: none;
+  font-family: var(--font-mono);
+}
+
+.pr-track {
+  position: absolute;
+  top: 14px;
+  left: 0;
+  right: 0;
+  will-change: transform;
+}
+
+.pr-tick {
+  position: absolute;
+  right: 0;
+  width: 10px;
+  height: 1px;
+  background: var(--line-strong);
+}
+
+.pr-tick.is-major {
+  width: 22px;
+  background: var(--ink);
+}
+
+.pr-tick b {
+  position: absolute;
+  right: 28px;
+  top: -8px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.pr-needle {
+  position: absolute;
+  top: 42px;
+  left: 0;
+  right: 0;
+  will-change: transform;
+}
+
+.pr-needle-line {
+  display: block;
+  height: 1px;
+  background: var(--accent);
+}
+
+.pr-needle-readout {
+  display: block;
+  margin-top: 4px;
+  padding-right: 6px;
+  text-align: right;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--accent-ink);
+}
+
+@media (max-width: 1080px) {
+  .dock-mark,
+  .side-nav,
+  .rail-label,
+  .page-ruler {
+    display: none;
+  }
+}
+
+.hero-title {
+  font-weight: 800;
+  font-stretch: 125%;
+}
+
+.section-title {
+  font-weight: 800;
+  font-stretch: 125%;
+}
+
+.section-title em,
+.about-title em,
+.contact-title em,
+.hero-title em {
+  color: var(--accent-ink);
+}
+
+.section > .wrap {
+  border-left: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+}
+
+.section-hud {
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+}
+
+.fly-word {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.fly-letter {
+  display: inline-block;
+  will-change: transform, opacity;
+}
+
+.fl-space {
+  display: inline-block;
+  width: 0.28em;
+}
+
+.cl,
+.rl {
+  display: inline-block;
+  will-change: transform, opacity;
+}
+
+.sl {
+  display: inline-block;
+}
+
+.rl {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rl {
+    opacity: 1;
   }
 }

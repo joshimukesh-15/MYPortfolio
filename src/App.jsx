@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import {
   AnimatePresence,
@@ -9,11 +9,11 @@ import {
   useTransform,
 } from 'motion/react';
 import { initPortfolioAnimations, setPortfolioSmoothScrollPaused } from './animations.js';
-import ArtCraftGalaxy from './components/ArtCraftGalaxy.jsx';
-import IntroGalaxy from './components/IntroGalaxy.jsx';
+import HeroGalaxy from './components/HeroGalaxy.jsx';
 import SectionHeader from './components/SectionHeader.jsx';
 import './styles.css';
-import './artcraft.css';
+
+const IntroGalaxy = lazy(() => import('./components/IntroGalaxy.jsx'));
 
 const EMAIL = 'joshimukesh2005@gmail.com';
 const GITHUB_URL = 'https://github.com/joshimukesh-15';
@@ -670,7 +670,7 @@ function DockChrome() {
 
 const WORDMARK = 'MUKESH JOSHI';
 
-function Hero({ introStage = 'idle' }) {
+function Hero({ introStage = 'idle', introActive = false, paused = false }) {
   const introClass =
     introStage === 'holding'
       ? ' hero--intro-holding'
@@ -680,9 +680,7 @@ function Hero({ introStage = 'idle' }) {
 
   return (
     <section id="top" className={`hero${introClass}`}>
-      <div className="hero-galaxy" aria-hidden="true">
-        <ArtCraftGalaxy defer={introStage === 'holding'} />
-      </div>
+      <HeroGalaxy active={!introActive} paused={paused} />
       <div className="hero-scrim" aria-hidden="true" />
 
       <div className="hero-stage">
@@ -1221,13 +1219,6 @@ function ProjectGalleryDialog({ request, onClosed }) {
               className={`pg-frame${isAnimating ? ' is-animating' : ''}`}
               layoutId={sharedLayoutId}
               transition={GALLERY_SPRING}
-              initial={activeIndex === 0 ? false : { opacity: 0, scale: 0.96 }}
-              animate={{ opacity: 1, scale: 1, transition: GALLERY_SPRING }}
-              exit={
-                activeIndex === 0
-                  ? undefined
-                  : { opacity: 0, scale: 0.94, transition: { duration: 0.2, ease: [0.22, 1, 0.36, 1] } }
-              }
               onLayoutAnimationStart={() => setIsAnimating(true)}
               onLayoutAnimationComplete={() => setIsAnimating(false)}
               onPointerDown={handleFramePointerDown}
@@ -1235,21 +1226,32 @@ function ProjectGalleryDialog({ request, onClosed }) {
               onPointerUp={handleFramePointerEnd}
               onPointerCancel={() => { gestureRef.current = null; }}
             >
-              <AnimatePresence initial={false} mode="popLayout" custom={navDirection}>
-                <motion.img
-                  key={current.src}
-                  custom={navDirection}
-                  variants={SLIDE_VARIANTS}
-                  initial="enter"
-                  animate="center"
-                  exit="exit"
-                  src={current.src}
-                  alt={`${project.name} — ${current.label}`}
-                  className="pg-image"
-                  decoding="async"
-                  draggable={false}
-                />
-              </AnimatePresence>
+              <motion.div
+                className="pg-frame-content"
+                initial={activeIndex === 0 ? false : { opacity: 0, scale: 0.96 }}
+                animate={{ opacity: 1, scale: 1, transition: GALLERY_SPRING }}
+                exit={
+                  activeIndex === 0
+                    ? undefined
+                    : { opacity: 0, scale: 0.94, transition: { duration: 0.2, ease: [0.22, 1, 0.36, 1] } }
+                }
+              >
+                <AnimatePresence initial={false} mode="popLayout" custom={navDirection}>
+                  <motion.img
+                    key={current.src}
+                    custom={navDirection}
+                    variants={SLIDE_VARIANTS}
+                    initial="enter"
+                    animate="center"
+                    exit="exit"
+                    src={current.src}
+                    alt={`${project.name} — ${current.label}`}
+                    className="pg-image"
+                    decoding="async"
+                    draggable={false}
+                  />
+                </AnimatePresence>
+              </motion.div>
             </motion.div>
 
             <motion.figcaption
@@ -1322,6 +1324,19 @@ function ProjectCard({ project, index, onOpenGallery }) {
   const leadSrc = project.screenshot || screens[0]?.src || '';
   const hasGallery = screens.length > 0;
   const triggerRectRef = useRef(null);
+  const [canHover, setCanHover] = useState(() =>
+    typeof window !== 'undefined'
+      ? window.matchMedia('(hover: hover) and (pointer: fine)').matches
+      : false
+  );
+
+  useEffect(() => {
+    const mq = window.matchMedia('(hover: hover) and (pointer: fine)');
+    const onChange = () => setCanHover(mq.matches);
+    onChange();
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
   const handleTriggerPointerEnter = (event) => {
     if (event.pointerType !== 'mouse') return;
@@ -1354,7 +1369,9 @@ function ProjectCard({ project, index, onOpenGallery }) {
             <motion.button
               type="button"
               className="project-media-trigger"
+              whileHover={canHover ? { y: -2 } : undefined}
               whileTap={{ scale: 0.98 }}
+              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
               onClick={(event) => onOpenGallery(project, event.currentTarget)}
               onPointerEnter={handleTriggerPointerEnter}
               onPointerMove={handleTriggerPointerMove}
@@ -2138,7 +2155,11 @@ export default function App() {
         />
 
         <main id="main" tabIndex={-1}>
-          <Hero introStage={introStage} />
+          <Hero
+            introStage={introStage}
+            introActive={introActive}
+            paused={isGalleryOpen || menuOpen}
+          />
           <ProjectsSection onOpenGallery={handleOpenGallery} />
           <SkillsSection />
           <AboutSection />
@@ -2160,14 +2181,18 @@ export default function App() {
         </button>
       ) : null}
 
-      <IntroGalaxy
-        key={introRunId}
-        active={introActive}
-        theme={theme}
-        onToggleTheme={toggleTheme}
-        onReveal={handleIntroReveal}
-        onFinish={handleIntroFinish}
-      />
+      {introActive ? (
+        <Suspense fallback={null}>
+          <IntroGalaxy
+            key={introRunId}
+            active={introActive}
+            theme={theme}
+            onToggleTheme={toggleTheme}
+            onReveal={handleIntroReveal}
+            onFinish={handleIntroFinish}
+          />
+        </Suspense>
+      ) : null}
 
       <AnimatePresence onExitComplete={handleGalleryExitComplete}>
         {galleryRequest ? (
