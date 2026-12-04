@@ -4,6 +4,7 @@ import {
   createWebGLGalaxy,
   generateStarBuffers,
   getDesiredStarCount,
+  isThreeLoaded,
   loadThree,
 } from './galaxyCore.js';
 
@@ -198,7 +199,10 @@ export default function HeroGalaxy({ active = true, paused = false }) {
         });
     };
 
-    if ('requestIdleCallback' in window) {
+    let startRafId = 0;
+    if (isThreeLoaded()) {
+      startRafId = window.requestAnimationFrame(initEngine);
+    } else if ('requestIdleCallback' in window) {
       idleHandle = window.requestIdleCallback(initEngine, { timeout: 1200 });
     } else {
       timerHandle = window.setTimeout(initEngine, 80);
@@ -207,6 +211,9 @@ export default function HeroGalaxy({ active = true, paused = false }) {
     return () => {
       disposed = true;
       syncLoopRef.current = null;
+      if (startRafId) {
+        window.cancelAnimationFrame(startRafId);
+      }
       if (idleHandle && 'cancelIdleCallback' in window) {
         window.cancelIdleCallback(idleHandle);
       }

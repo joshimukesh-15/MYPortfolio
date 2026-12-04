@@ -14,6 +14,10 @@ export function loadThree() {
   return threeModulePromise;
 }
 
+export function isThreeLoaded() {
+  return Boolean(threeModulePromise);
+}
+
 export function isLowSpecDevice() {
   if (typeof navigator === 'undefined') return false;
   const lowCores =

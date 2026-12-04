@@ -44,6 +44,9 @@ export function initPortfolioAnimations(options = {}) {
         touchMultiplier: 1.2,
       });
       activeLenis = lenis;
+      if (document.documentElement.classList.contains('lenis-stopped')) {
+        lenis.stop();
+      }
 
       lenis.on('scroll', ScrollTrigger.update);
 
@@ -85,7 +88,10 @@ export function initPortfolioAnimations(options = {}) {
   /* Respect deep links on first load */
   const initialHash = window.location.hash;
   if (initialHash && initialHash.length > 1) {
-    const initialTarget = document.querySelector(initialHash);
+    const resolvedId = /^#\/?projects\/[a-z0-9-]+$/i.test(initialHash)
+      ? 'projects'
+      : initialHash.slice(1);
+    const initialTarget = resolvedId ? document.getElementById(resolvedId) : null;
     if (initialTarget) {
       const hashTimer = window.setTimeout(() => {
         if (lenis && !isReducedMotion) {

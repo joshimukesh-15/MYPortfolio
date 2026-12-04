@@ -33,6 +33,7 @@ export default function IntroGalaxy({
   onReveal,
   onFinish,
 }) {
+  const containerRef = useRef(null);
   const canvasRef = useRef(null);
   const startSwoopRef = useRef(null);
   const onRevealRef = useRef(onReveal);
@@ -44,6 +45,9 @@ export default function IntroGalaxy({
   const [swooping, setSwooping] = useState(false);
 
   const handleTriggerSwoop = useCallback(() => {
+    if (containerRef.current && containerRef.current.contains(document.activeElement)) {
+      document.getElementById('main')?.focus?.({ preventScroll: true });
+    }
     startSwoopRef.current?.();
   }, []);
 
@@ -154,7 +158,7 @@ export default function IntroGalaxy({
           revealed = true;
           onRevealRef.current?.();
         }
-        if (ts > 3.6) {
+        if (ts > 2.85) {
           finish();
           return;
         }
@@ -291,7 +295,12 @@ export default function IntroGalaxy({
   if (!active) return null;
 
   return (
-    <div className={`intro-galaxy${swooping ? ' is-swooping' : ''}`}>
+    <div
+      ref={containerRef}
+      className={`intro-galaxy${swooping ? ' is-swooping' : ''}`}
+      role="region"
+      aria-label="Intro starfield animation"
+    >
       <canvas ref={canvasRef} className="intro-canvas" aria-hidden="true" />
 
       <div className={`intro-ui${uiVisible ? ' is-visible' : ''}${swooping ? ' is-hiding' : ''}`}>
@@ -301,6 +310,7 @@ export default function IntroGalaxy({
           type="button"
           className="intro-enter"
           onClick={handleTriggerSwoop}
+          tabIndex={uiVisible && !swooping ? 0 : -1}
         >
           Enter
         </button>
@@ -311,6 +321,7 @@ export default function IntroGalaxy({
         className={`intro-theme${swooping ? ' is-hiding' : ''}`}
         onClick={(e) => onToggleTheme?.(e)}
         aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+        tabIndex={swooping ? -1 : 0}
       >
         {theme === 'dark' ? <IconSunMini /> : <IconMoonMini />}
         <span>Theme</span>
@@ -320,6 +331,7 @@ export default function IntroGalaxy({
         type="button"
         className={`intro-skip${swooping ? ' is-hiding' : ''}`}
         onClick={handleTriggerSwoop}
+        tabIndex={swooping ? -1 : 0}
       >
         Skip
       </button>

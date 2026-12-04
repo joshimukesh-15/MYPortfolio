@@ -25,46 +25,13 @@
         try {
           var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
           var seen = window.sessionStorage.getItem('mukesh-portfolio-intro-seen') === '1';
-          if (!reduced && !seen) {
+          var isDeepLink = /^#\/?projects\/[a-z0-9-]+$/i.test(window.location.hash || '');
+          if (!reduced && !seen && !isDeepLink) {
             document.documentElement.classList.add('intro-active');
           }
         } catch (_) {}
       })();
     </script>
-
-    <!--
-      PERFORMANCE: Non-blocking Google Fonts
-      ─────────────────────────────────────────────────────────
-      Strategy: load only the exact families, weights, and width axis
-      used by the site as a print stylesheet, swapping to all on load.
-      ArtCraft type system: Archivo (display 600/800, width 125),
-      Inter (body 400/600), and Geist Mono (HUD labels 500/700).
-    -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-
-    <!-- Step 1: Preload the font CSS declaration file (non-blocking hint) -->
-    <link
-      rel="preload"
-      as="style"
-      href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@125,600;125,800&family=Geist+Mono:wght@500;700&family=Inter:wght@400;600&display=swap"
-    />
-
-    <!-- Step 2: Load as print (non-blocking), swap to all once loaded -->
-    <link
-      href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@125,600;125,800&family=Geist+Mono:wght@500;700&family=Inter:wght@400;600&display=swap"
-      rel="stylesheet"
-      media="print"
-      onload="this.media='all'"
-    />
-
-    <!-- Step 3: Fallback for no-JS environments -->
-    <noscript>
-      <link
-        href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@125,600;125,800&family=Geist+Mono:wght@500;700&family=Inter:wght@400;600&display=swap"
-        rel="stylesheet"
-      />
-    </noscript>
 
     <!-- Open Graph — LinkedIn / WhatsApp / Discord / Slack -->
     <meta property="og:type" content="website" />
@@ -97,41 +64,14 @@
       "image": "https://mukeshjoshi.vercel.app/og-image.png",
       "jobTitle": "Software Developer",
       "description": "BCA (Hons) student at Ganpat University graduating in 2028, building full-stack web applications with Python, FastAPI, PostgreSQL, and React.",
-      "email": "joshimukesh2005@gmail.com",
-      "address": {
-        "@type": "PostalAddress",
-        "addressLocality": "Gujarat",
-        "addressCountry": "IN"
-      },
       "alumniOf": {
         "@type": "CollegeOrUniversity",
-        "name": "Ganpat University",
-        "address": {
-          "@type": "PostalAddress",
-          "addressLocality": "Gujarat",
-          "addressCountry": "IN"
-        }
+        "name": "Ganpat University"
       },
       "knowsAbout": [
         "Python", "FastAPI", "PostgreSQL", "React.js",
         "JavaScript", "HTML5", "CSS", "Tailwind CSS",
         "Bootstrap", "Git", "GitHub"
-      ],
-      "hasCredential": [
-        {
-          "@type": "EducationalOccupationalCredential",
-          "name": "Data Science Essentials with Python",
-          "credentialCategory": "Certificate",
-          "recognizedBy": { "@type": "Organization", "name": "Cisco Networking Academy" },
-          "dateCreated": "2026-04"
-        },
-        {
-          "@type": "EducationalOccupationalCredential",
-          "name": "Introduction to Data Science",
-          "credentialCategory": "Certificate",
-          "recognizedBy": { "@type": "Organization", "name": "Cisco Networking Academy" },
-          "dateCreated": "2026-02"
-        }
       ],
       "sameAs": [
         "https://github.com/joshimukesh-15",

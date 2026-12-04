@@ -1,5 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
+import { Analytics, track } from '@vercel/analytics/react';
 import {
   AnimatePresence,
   MotionConfig,
@@ -8,17 +9,25 @@ import {
   useMotionValue,
   useTransform,
 } from 'motion/react';
-import { initPortfolioAnimations, setPortfolioSmoothScrollPaused } from './animations.js';
+import ErrorBoundary from './components/ErrorBoundary.jsx';
 import HeroGalaxy from './components/HeroGalaxy.jsx';
 import SectionHeader from './components/SectionHeader.jsx';
 import './styles.css';
 
 const IntroGalaxy = lazy(() => import('./components/IntroGalaxy.jsx'));
 
+const BASE_URL = import.meta.env.BASE_URL || './';
 const EMAIL = 'joshimukesh2005@gmail.com';
 const GITHUB_URL = 'https://github.com/joshimukesh-15';
 const LINKEDIN_URL = 'https://www.linkedin.com/in/mukesh-joshi-433290379/';
-const RESUME_URL = '/Mukesh_Joshi_Resume.pdf';
+const RESUME_URL = `${BASE_URL}Mukesh_Joshi_Resume.pdf`;
+const FORMSPREE_ID = (import.meta.env.VITE_FORMSPREE_ID || '').trim();
+
+function trackAnalytics(eventName, properties) {
+  try {
+    track(eventName, properties);
+  } catch (_) {}
+}
 
 const NAV_LINKS = [
   { href: '#projects', label: 'Projects' },
@@ -172,7 +181,7 @@ function Navigation({ theme, onToggleTheme, menuOpen, onToggleMenu }) {
     if (!menuOpen) {
       if (wasOpenRef.current) {
         wasOpenRef.current = false;
-        menuBtnRef.current?.focus();
+        menuBtnRef.current?.focus({ preventScroll: true });
       }
       return undefined;
     }
@@ -185,7 +194,7 @@ function Navigation({ theme, onToggleTheme, menuOpen, onToggleMenu }) {
 
     const firstPanelLink = mobileNav?.querySelector('a, button');
     if (firstPanelLink) {
-      window.requestAnimationFrame(() => firstPanelLink.focus());
+      window.requestAnimationFrame(() => firstPanelLink.focus({ preventScroll: true }));
     }
 
     const onKeyDown = (event) => {
@@ -213,65 +222,73 @@ function Navigation({ theme, onToggleTheme, menuOpen, onToggleMenu }) {
   }, [menuOpen, onToggleMenu]);
 
   return (
-    <header className="site-nav" id="site-nav">
-      <div className="site-nav-bar">
-        <a href="#top" className="nav-brand">
-          <span className="nav-brand-mark">MJ</span>
-          <span className="nav-brand-name">Mukesh Joshi</span>
-        </a>
+    <>
+      <header className="site-nav" id="site-nav">
+        <div className="site-nav-bar">
+          <a href="#top" className="nav-brand">
+            <span className="nav-brand-mark">MJ</span>
+            <span className="nav-brand-name">Mukesh Joshi</span>
+          </a>
 
-        <nav className="nav-menu" aria-label="Main">
-          {NAV_LINKS.map((link) => (
-            <a key={link.href} href={link.href} className="nav-cell nav-link hud-label" data-nav-link>
-              {link.label}
+          <nav className="nav-menu" aria-label="Main">
+            {NAV_LINKS.map((link) => (
+              <a key={link.href} href={link.href} className="nav-cell nav-link hud-label" data-nav-link>
+                {link.label}
+              </a>
+            ))}
+          </nav>
+
+          <div className="nav-right">
+            <button
+              type="button"
+              className="nav-cell nav-icon"
+              onClick={(e) => onToggleTheme(e)}
+              aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+              title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+            >
+              <span className="theme-toggle-icons" aria-hidden="true">
+                <span className={`theme-icon theme-icon--sun${theme === 'dark' ? ' is-active' : ''}`}>
+                  <IconSun />
+                </span>
+                <span className={`theme-icon theme-icon--moon${theme !== 'dark' ? ' is-active' : ''}`}>
+                  <IconMoon />
+                </span>
+              </span>
+            </button>
+            <a
+              href={GITHUB_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="nav-cell nav-icon nav-icon--desktop"
+              aria-label="GitHub profile"
+              title="GitHub profile"
+            >
+              <IconGitHub />
             </a>
-          ))}
-        </nav>
-
-        <div className="nav-right">
-          <button
-            type="button"
-            className="nav-cell nav-icon"
-            onClick={(e) => onToggleTheme(e)}
-            aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
-            title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
-          >
-            <span className="theme-toggle-icons" aria-hidden="true">
-              <span className={`theme-icon theme-icon--sun${theme === 'dark' ? ' is-active' : ''}`}>
-                <IconSun />
-              </span>
-              <span className={`theme-icon theme-icon--moon${theme !== 'dark' ? ' is-active' : ''}`}>
-                <IconMoon />
-              </span>
-            </span>
-          </button>
-          <a
-            href={GITHUB_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="nav-cell nav-icon nav-icon--desktop"
-            aria-label="GitHub profile"
-            title="GitHub profile"
-          >
-            <IconGitHub />
-          </a>
-          <a href={RESUME_URL} target="_blank" rel="noopener noreferrer" className="nav-cell nav-cta hud-label">
-            <span>Résumé</span>
-            <IconArrowUpRight />
-          </a>
-          <button
-            ref={menuBtnRef}
-            type="button"
-            className="nav-cell nav-icon nav-menu-btn"
-            onClick={() => onToggleMenu()}
-            aria-label={menuOpen ? 'Close menu' : 'Open menu'}
-            aria-expanded={menuOpen}
-            aria-controls="mobile-nav"
-          >
-            {menuOpen ? <IconClose /> : <IconMenu />}
-          </button>
+            <a
+              href={RESUME_URL}
+              download="Mukesh_Joshi_Resume.pdf"
+              className="nav-cell nav-cta hud-label"
+              onClick={() => trackAnalytics('resume downloaded', { location: 'nav' })}
+              aria-label="Download Resume PDF"
+            >
+              <IconDownload />
+              <span>Resume</span>
+            </a>
+            <button
+              ref={menuBtnRef}
+              type="button"
+              className="nav-cell nav-icon nav-menu-btn"
+              onClick={() => onToggleMenu()}
+              aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+              aria-expanded={menuOpen}
+              aria-controls="mobile-nav"
+            >
+              {menuOpen ? <IconClose /> : <IconMenu />}
+            </button>
+          </div>
         </div>
-      </div>
+      </header>
 
       <div
         ref={mobileNavRef}
@@ -281,7 +298,7 @@ function Navigation({ theme, onToggleTheme, menuOpen, onToggleMenu }) {
         aria-modal="true"
         aria-label="Mobile navigation"
         aria-hidden={!menuOpen}
-        inert={!menuOpen}
+        inert={!menuOpen || undefined}
       >
         {NAV_LINKS.map((link, index) => (
           <a key={link.href} href={link.href} className="mobile-nav-link" onClick={() => onToggleMenu(false)}>
@@ -291,15 +308,20 @@ function Navigation({ theme, onToggleTheme, menuOpen, onToggleMenu }) {
           </a>
         ))}
         <div className="mobile-nav-foot">
-          <a href={RESUME_URL} target="_blank" rel="noopener noreferrer" className="btn btn--solid">
-            <IconDownload /> Download résumé
+          <a
+            href={RESUME_URL}
+            download="Mukesh_Joshi_Resume.pdf"
+            className="btn btn--solid"
+            onClick={() => trackAnalytics('resume downloaded', { location: 'mobile-menu' })}
+          >
+            <IconDownload /> Download resume
           </a>
           <a href={`mailto:${EMAIL}`} className="btn btn--outline">
             <IconMail /> Send email
           </a>
         </div>
       </div>
-    </header>
+    </>
   );
 }
 
@@ -718,7 +740,12 @@ function Hero({ introStage = 'idle', introActive = false, paused = false }) {
               View projects
               <IconArrowRight />
             </a>
-            <a href={RESUME_URL} target="_blank" rel="noopener noreferrer" className="btn btn--outline">
+            <a
+              href={RESUME_URL}
+              download="Mukesh_Joshi_Resume.pdf"
+              className="btn btn--outline"
+              onClick={() => trackAnalytics('resume downloaded', { location: 'hero' })}
+            >
               <IconDownload />
               Résumé
             </a>
@@ -741,6 +768,7 @@ function Hero({ introStage = 'idle', introActive = false, paused = false }) {
 const PROJECTS = [
   {
     index: '01',
+    slug: 'smartats',
     category: 'Resume Screening Web App',
     name: 'SmartATS',
     status: 'Completed',
@@ -749,24 +777,40 @@ const PROJECTS = [
       {
         src: '/screenshots/smartats/workspace.webp',
         thumb: '/screenshots/smartats/workspace-thumb.webp',
+        w: 1600,
+        h: 1000,
+        tw: 480,
+        th: 300,
         label: 'Interactive Workspace',
         caption: 'Interactive screening view with instant weights tuning and 4-pillar score breakdown.',
       },
       {
         src: '/screenshots/smartats/leaderboard.webp',
         thumb: '/screenshots/smartats/leaderboard-thumb.webp',
+        w: 1600,
+        h: 1244,
+        tw: 480,
+        th: 373,
         label: 'Candidate Leaderboard',
         caption: 'Recruiter Studio ranking table, hiring stage pipeline controls, and per-candidate score audit.',
       },
       {
         src: '/screenshots/smartats/landing-hero.webp',
         thumb: '/screenshots/smartats/landing-hero-thumb.webp',
+        w: 1600,
+        h: 1000,
+        tw: 480,
+        th: 300,
         label: 'Landing Overview',
         caption: 'Overview highlighting ranked shortlists, deterministic pillar weights, and PDF/Word parsing.',
       },
       {
         src: '/screenshots/smartats/login.webp',
         thumb: '/screenshots/smartats/login-thumb.webp',
+        w: 1600,
+        h: 1000,
+        tw: 480,
+        th: 300,
         label: 'Recruiter Sign-In',
         caption: 'JWT-authenticated recruiter authentication portal for workspace access.',
       },
@@ -784,6 +828,7 @@ const PROJECTS = [
   },
   {
     index: '02',
+    slug: 'flowstock',
     category: 'Inventory & Order Management',
     name: 'FlowStock',
     status: 'In progress',
@@ -792,42 +837,70 @@ const PROJECTS = [
       {
         src: '/screenshots/flowstock/operations-cockpit.webp',
         thumb: '/screenshots/flowstock/operations-cockpit-thumb.webp',
+        w: 1600,
+        h: 1056,
+        tw: 480,
+        th: 317,
         label: 'Operations Cockpit',
         caption: 'Multi-facility executive cockpit with real-time inventory valuations, stockout runway alerts, and capacity gauges.',
       },
       {
         src: '/screenshots/flowstock/order-orchestration.webp',
         thumb: '/screenshots/flowstock/order-orchestration-thumb.webp',
+        w: 1600,
+        h: 1056,
+        tw: 480,
+        th: 317,
         label: 'Order Allocation',
         caption: 'Sales order processing console with lifecycle state validation, SKU reservations, and dispatch fulfillment.',
       },
       {
         src: '/screenshots/flowstock/gst-invoicing.webp',
         thumb: '/screenshots/flowstock/gst-invoicing-thumb.webp',
+        w: 1600,
+        h: 1056,
+        tw: 480,
+        th: 317,
         label: 'GST Invoicing',
         caption: 'B2B GST tax invoice engine tracking collections, receivables, payment status, and ledger postings.',
       },
       {
         src: '/screenshots/flowstock/warehouse-bins.webp',
         thumb: '/screenshots/flowstock/warehouse-bins-thumb.webp',
+        w: 1600,
+        h: 1056,
+        tw: 480,
+        th: 317,
         label: 'Warehouses & Stock',
         caption: 'Multi-facility warehouse capacity monitor and inter-depot stock transfer lifecycle tracking.',
       },
       {
         src: '/screenshots/flowstock/carrier-logistics.webp',
         thumb: '/screenshots/flowstock/carrier-logistics-thumb.webp',
+        w: 1600,
+        h: 1056,
+        tw: 480,
+        th: 317,
         label: 'Carrier Logistics',
         caption: 'Shipment dispatch manifest tracking AWB numbers, freight spend, and delivery checkpoints.',
       },
       {
         src: '/screenshots/flowstock/landing-hero.webp',
         thumb: '/screenshots/flowstock/landing-hero-thumb.webp',
+        w: 1600,
+        h: 1000,
+        tw: 480,
+        th: 300,
         label: 'Landing Overview',
         caption: 'Overview introducing the double-entry inventory ledger, carrier integrations, and forecasting architecture.',
       },
       {
         src: '/screenshots/flowstock/login.webp',
         thumb: '/screenshots/flowstock/login-thumb.webp',
+        w: 1600,
+        h: 1000,
+        tw: 480,
+        th: 300,
         label: 'Tenant Sign-In',
         caption: 'JWT-authenticated multi-tenant login portal supporting role-based organization access.',
       },
@@ -844,6 +917,14 @@ const PROJECTS = [
     tech: ['Python', 'FastAPI', 'PostgreSQL', 'React.js', 'Tailwind CSS'],
   },
 ];
+
+function getDeepLinkProject(hash) {
+  if (!hash) return null;
+  const normalized = hash.replace(/^#\/?/, '').toLowerCase();
+  const match = normalized.match(/^projects\/([a-z0-9-]+)$/);
+  if (!match) return null;
+  return PROJECTS.find((p) => p.slug === match[1]) || null;
+}
 
 const GALLERY_SPRING = { type: 'spring', stiffness: 300, damping: 30 };
 
@@ -880,6 +961,8 @@ function ProjectGalleryDialog({ request, onClosed }) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [navDirection, setNavDirection] = useState(0);
   const [isAnimating, setIsAnimating] = useState(true);
+  const [failedSrcs, setFailedSrcs] = useState(() => new Set());
+  const [failedThumbs, setFailedThumbs] = useState(() => new Set());
   const [isMobileViewport, setIsMobileViewport] = useState(() =>
     typeof window !== 'undefined' ? window.matchMedia('(max-width: 760px)').matches : false
   );
@@ -897,6 +980,13 @@ function ProjectGalleryDialog({ request, onClosed }) {
   const dragControls = useDragControls();
   const dragY = useMotionValue(0);
   const dragBackdropOpacity = useTransform(dragY, [0, 320], [1, 0]);
+
+  useEffect(() => {
+    setActiveIndex(0);
+    setNavDirection(0);
+    setFailedSrcs(new Set());
+    setFailedThumbs(new Set());
+  }, [request?.key]);
 
   useEffect(() => {
     const mq = window.matchMedia('(max-width: 760px)');
@@ -918,7 +1008,7 @@ function ProjectGalleryDialog({ request, onClosed }) {
     onClosedRef.current?.();
   }, []);
 
-  // Push history entry for native mobile back-gesture support & focus Close button
+  // Push deep-link hash & history entry so Close/Esc/Back restore the previous hash cleanly
   useEffect(() => {
     if (!project || total <= 0) return undefined;
 
@@ -927,10 +1017,19 @@ function ProjectGalleryDialog({ request, onClosed }) {
     pushedHistoryRef.current = false;
 
     const currentState = window.history.state;
-    if (!currentState || currentState.projectGallery !== project.index) {
+    const targetHash = `#projects/${project.slug}`;
+    if (window.location.hash.toLowerCase() === targetHash) {
+      window.history.replaceState(
+        { ...(currentState || {}) },
+        '',
+        `${window.location.pathname}${window.location.search}#projects`
+      );
+    }
+    if (!window.history.state || window.history.state.projectGallery !== project.index) {
       window.history.pushState(
-        { ...(currentState || {}), projectGallery: project.index },
-        ''
+        { ...(window.history.state || {}), projectGallery: project.index, gallerySlug: project.slug },
+        '',
+        `${window.location.pathname}${window.location.search}${targetHash}`
       );
       pushedHistoryRef.current = true;
     }
@@ -1237,19 +1336,45 @@ function ProjectGalleryDialog({ request, onClosed }) {
                 }
               >
                 <AnimatePresence initial={false} mode="popLayout" custom={navDirection}>
-                  <motion.img
-                    key={current.src}
-                    custom={navDirection}
-                    variants={SLIDE_VARIANTS}
-                    initial="enter"
-                    animate="center"
-                    exit="exit"
-                    src={current.src}
-                    alt={`${project.name} — ${current.label}`}
-                    className="pg-image"
-                    decoding="async"
-                    draggable={false}
-                  />
+                  {failedSrcs.has(current.src) ? (
+                    <motion.div
+                      key={`${current.src}-fallback`}
+                      custom={navDirection}
+                      variants={SLIDE_VARIANTS}
+                      initial="enter"
+                      animate="center"
+                      exit="exit"
+                      className="pg-img-fallback"
+                      role="img"
+                      aria-label={`${project.name} — ${current.label} preview unavailable`}
+                    >
+                      <span className="hud-label">Preview unavailable</span>
+                      <span>{project.name} — {current.label}</span>
+                    </motion.div>
+                  ) : (
+                    <motion.img
+                      key={current.src}
+                      custom={navDirection}
+                      variants={SLIDE_VARIANTS}
+                      initial="enter"
+                      animate="center"
+                      exit="exit"
+                      src={current.src}
+                      width={current.w || 1600}
+                      height={current.h || 1000}
+                      alt={`${project.name} — ${current.label}`}
+                      className="pg-image"
+                      decoding="async"
+                      draggable={false}
+                      onError={() =>
+                        setFailedSrcs((prev) => {
+                          const next = new Set(prev);
+                          next.add(current.src);
+                          return next;
+                        })
+                      }
+                    />
+                  )}
                 </AnimatePresence>
               </motion.div>
             </motion.div>
@@ -1278,6 +1403,7 @@ function ProjectGalleryDialog({ request, onClosed }) {
             >
               {screens.map((item, i) => {
                 const isSelected = i === activeIndex;
+                const thumbSrc = item.thumb || item.src;
                 return (
                   <motion.button
                     key={item.src}
@@ -1296,12 +1422,28 @@ function ProjectGalleryDialog({ request, onClosed }) {
                       />
                     ) : null}
                     <div className="pg-thumb-frame">
-                      <img
-                        src={item.thumb || item.src}
-                        alt=""
-                        className="pg-thumb-img"
-                        decoding="async"
-                      />
+                      {failedThumbs.has(thumbSrc) ? (
+                        <span className="pg-thumb-fallback hud-label" aria-hidden="true">
+                          {String(i + 1).padStart(2, '0')}
+                        </span>
+                      ) : (
+                        <img
+                          src={thumbSrc}
+                          width={item.tw || 480}
+                          height={item.th || 300}
+                          alt=""
+                          className="pg-thumb-img"
+                          loading="lazy"
+                          decoding="async"
+                          onError={() =>
+                            setFailedThumbs((prev) => {
+                              const next = new Set(prev);
+                              next.add(thumbSrc);
+                              return next;
+                            })
+                          }
+                        />
+                      )}
                     </div>
                     <span className="hud-label pg-thumb-label">
                       <em>{String(i + 1).padStart(2, '0')}</em>
@@ -1322,8 +1464,11 @@ function ProjectCard({ project, index, onOpenGallery }) {
   const isReversed = index % 2 === 1;
   const screens = project.screenshots || [];
   const leadSrc = project.screenshot || screens[0]?.src || '';
+  const leadW = screens[0]?.w || 1600;
+  const leadH = screens[0]?.h || 1000;
   const hasGallery = screens.length > 0;
   const triggerRectRef = useRef(null);
+  const [leadBroken, setLeadBroken] = useState(false);
   const [canHover, setCanHover] = useState(() =>
     typeof window !== 'undefined'
       ? window.matchMedia('(hover: hover) and (pointer: fine)').matches
@@ -1369,6 +1514,7 @@ function ProjectCard({ project, index, onOpenGallery }) {
             <motion.button
               type="button"
               className="project-media-trigger"
+              data-project-slug={project.slug}
               whileHover={canHover ? { y: -2 } : undefined}
               whileTap={{ scale: 0.98 }}
               transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
@@ -1384,13 +1530,27 @@ function ProjectCard({ project, index, onOpenGallery }) {
                   layoutId={`pg-frame-${project.index}`}
                   transition={GALLERY_SPRING}
                 >
-                  <img
-                    src={leadSrc}
-                    alt={`${project.name} application interface`}
-                    className="project-screenshot"
-                    loading="lazy"
-                    decoding="async"
-                  />
+                  {leadBroken ? (
+                    <span
+                      className="project-img-fallback"
+                      role="img"
+                      aria-label={`${project.name} preview unavailable`}
+                    >
+                      <span className="hud-label">Preview unavailable</span>
+                      <span>{project.name}</span>
+                    </span>
+                  ) : (
+                    <img
+                      src={leadSrc}
+                      width={leadW}
+                      height={leadH}
+                      alt={`${project.name} application interface`}
+                      className="project-screenshot"
+                      loading="lazy"
+                      decoding="async"
+                      onError={() => setLeadBroken(true)}
+                    />
+                  )}
                   <span className="project-media-sheen" aria-hidden="true" />
                 </motion.span>
               </span>
@@ -1405,13 +1565,27 @@ function ProjectCard({ project, index, onOpenGallery }) {
               </span>
             </motion.button>
           ) : (
-            <img
-              src={leadSrc}
-              alt={`${project.name} application interface`}
-              className="project-screenshot"
-              loading="lazy"
-              decoding="async"
-            />
+            leadBroken ? (
+              <div
+                className="project-screenshot project-img-fallback"
+                role="img"
+                aria-label={`${project.name} preview unavailable`}
+              >
+                <span className="hud-label">Preview unavailable</span>
+                <span>{project.name}</span>
+              </div>
+            ) : (
+              <img
+                src={leadSrc}
+                width={leadW}
+                height={leadH}
+                alt={`${project.name} application interface`}
+                className="project-screenshot"
+                loading="lazy"
+                decoding="async"
+                onError={() => setLeadBroken(true)}
+              />
+            )
           )
         ) : (
           <div className="project-placeholder" aria-label={`${project.name} 16:10 screenshot placeholder`}>
@@ -1734,6 +1908,97 @@ function AboutSection() {
 /* ------------------------------------------------------------------ */
 
 function ContactSection({ onCopyEmail }) {
+  const [fields, setFields] = useState({ name: '', email: '', message: '', gotcha: '' });
+  const [errors, setErrors] = useState({});
+  const [submitting, setSubmitting] = useState(false);
+  const [status, setStatus] = useState({ type: '', text: '' });
+
+  const validateFields = (values) => {
+    const next = {};
+    if (!values.name.trim() || values.name.trim().length < 2) {
+      next.name = 'Enter your name (at least 2 characters).';
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(values.email.trim())) {
+      next.email = 'Enter a valid email address.';
+    }
+    if (!values.message.trim() || values.message.trim().length < 10) {
+      next.message = 'Write a short message (at least 10 characters).';
+    }
+    return next;
+  };
+
+  const handleFieldChange = (field) => (event) => {
+    const value = event.target.value;
+    setFields((prev) => ({ ...prev, [field]: value }));
+    if (errors[field]) {
+      setErrors((prev) => {
+        const copy = { ...prev };
+        delete copy[field];
+        return copy;
+      });
+    }
+  };
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    if (fields.gotcha) {
+      setStatus({ type: 'success', text: 'Message received. Thank you for reaching out.' });
+      return;
+    }
+
+    const nextErrors = validateFields(fields);
+    if (Object.keys(nextErrors).length > 0) {
+      setErrors(nextErrors);
+      setStatus({ type: 'error', text: 'Please fix the highlighted fields above.' });
+      return;
+    }
+
+    if (!FORMSPREE_ID) {
+      setStatus({
+        type: 'error',
+        text: 'Contact form endpoint is not configured yet (VITE_FORMSPREE_ID). Please use Copy address or Send email below.',
+      });
+      return;
+    }
+
+    setSubmitting(true);
+    setStatus({ type: '', text: '' });
+    try {
+      const response = await fetch(`https://formspree.io/f/${encodeURIComponent(FORMSPREE_ID)}`, {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          name: fields.name.trim(),
+          email: fields.email.trim(),
+          message: fields.message.trim(),
+        }),
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => null);
+        const msg =
+          data?.errors?.map((e) => e.message).join(' ') ||
+          'Could not send message right now. Please use Copy address below.';
+        throw new Error(msg);
+      }
+      setFields({ name: '', email: '', message: '', gotcha: '' });
+      setErrors({});
+      setStatus({
+        type: 'success',
+        text: 'Message sent successfully. Thanks for reaching out — I will respond soon.',
+      });
+    } catch (err) {
+      setStatus({
+        type: 'error',
+        text: err?.message || 'Network error while sending. Please use Copy address below.',
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   return (
     <section id="contact" className="section section--contact">
       <div className="wrap">
@@ -1748,16 +2013,113 @@ function ContactSection({ onCopyEmail }) {
               Open to software developer internships and entry-level opportunities for 2027.
               If you have an open role or want to connect, feel free to reach out.
             </p>
-            <div className="contact-actions">
-              <a href={`mailto:${EMAIL}`} className="btn btn--solid">
-                <IconMail />
-                Send email
-              </a>
-              <button type="button" className="btn btn--outline" onClick={() => onCopyEmail(EMAIL)}>
-                <IconCopy />
-                Copy address
-              </button>
-            </div>
+
+            <form className="contact-form" onSubmit={handleSubmit} noValidate>
+              <div className="contact-hp" aria-hidden="true">
+                <label htmlFor="contact-company">Company</label>
+                <input
+                  id="contact-company"
+                  name="_gotcha"
+                  type="text"
+                  tabIndex={-1}
+                  autoComplete="off"
+                  value={fields.gotcha}
+                  onChange={handleFieldChange('gotcha')}
+                />
+              </div>
+
+              <div className="contact-form-row">
+                <div className="contact-field">
+                  <label htmlFor="contact-name" className="hud-label contact-label">
+                    Name
+                  </label>
+                  <input
+                    id="contact-name"
+                    name="name"
+                    type="text"
+                    required
+                    autoComplete="name"
+                    className="contact-input"
+                    value={fields.name}
+                    onChange={handleFieldChange('name')}
+                    aria-invalid={errors.name ? 'true' : undefined}
+                    aria-describedby={errors.name ? 'contact-name-error' : undefined}
+                  />
+                  {errors.name ? (
+                    <span id="contact-name-error" className="contact-field-error">
+                      {errors.name}
+                    </span>
+                  ) : null}
+                </div>
+
+                <div className="contact-field">
+                  <label htmlFor="contact-email-input" className="hud-label contact-label">
+                    Email
+                  </label>
+                  <input
+                    id="contact-email-input"
+                    name="email"
+                    type="email"
+                    required
+                    autoComplete="email"
+                    className="contact-input"
+                    value={fields.email}
+                    onChange={handleFieldChange('email')}
+                    aria-invalid={errors.email ? 'true' : undefined}
+                    aria-describedby={errors.email ? 'contact-email-error' : undefined}
+                  />
+                  {errors.email ? (
+                    <span id="contact-email-error" className="contact-field-error">
+                      {errors.email}
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+
+              <div className="contact-field">
+                <label htmlFor="contact-message" className="hud-label contact-label">
+                  Message
+                </label>
+                <textarea
+                  id="contact-message"
+                  name="message"
+                  required
+                  rows={4}
+                  className="contact-textarea"
+                  value={fields.message}
+                  onChange={handleFieldChange('message')}
+                  aria-invalid={errors.message ? 'true' : undefined}
+                  aria-describedby={errors.message ? 'contact-message-error' : undefined}
+                />
+                {errors.message ? (
+                  <span id="contact-message-error" className="contact-field-error">
+                    {errors.message}
+                  </span>
+                ) : null}
+              </div>
+
+              {status.text ? (
+                <p
+                  role="status"
+                  aria-live="polite"
+                  className={`contact-form-status${status.type === 'success' ? ' is-success' : ' is-error'}`}
+                >
+                  {status.text}
+                </p>
+              ) : null}
+
+              <div className="contact-actions">
+                <button type="submit" className="btn btn--solid" disabled={submitting}>
+                  <IconMail />
+                  {submitting ? 'Sending...' : 'Send message'}
+                </button>
+                <button type="button" className="btn btn--outline" onClick={() => onCopyEmail(EMAIL)}>
+                  <IconCopy />
+                  Copy address
+                </button>
+              </div>
+            </form>
+
             <a href={`mailto:${EMAIL}`} className="contact-email">{EMAIL}</a>
           </div>
 
@@ -1827,7 +2189,14 @@ function Footer() {
           <span className="hud-label footer-col-title">Elsewhere</span>
           <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" className="footer-link">GitHub</a>
           <a href={LINKEDIN_URL} target="_blank" rel="noopener noreferrer" className="footer-link">LinkedIn</a>
-          <a href={RESUME_URL} target="_blank" rel="noopener noreferrer" className="footer-link">Résumé</a>
+          <a
+            href={RESUME_URL}
+            download="Mukesh_Joshi_Resume.pdf"
+            className="footer-link"
+            onClick={() => trackAnalytics('resume downloaded', { location: 'footer' })}
+          >
+            Résumé
+          </a>
           <a href={`mailto:${EMAIL}`} className="footer-link">Email</a>
         </div>
 
@@ -1856,6 +2225,7 @@ const INTRO_SEEN_KEY = 'mukesh-portfolio-intro-seen';
 function shouldPlayInitialIntro() {
   if (typeof window === 'undefined') return false;
   try {
+    if (getDeepLinkProject(window.location.hash)) return false;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
     return window.sessionStorage.getItem(INTRO_SEEN_KEY) !== '1';
   } catch (_) {
@@ -1870,8 +2240,6 @@ export default function App() {
   const [introActive, setIntroActive] = useState(shouldPlayInitialIntro);
   const [introStage, setIntroStage] = useState(() => (shouldPlayInitialIntro() ? 'holding' : 'idle'));
   const [introRunId, setIntroRunId] = useState(0);
-  const introActiveRef = useRef(introActive);
-  introActiveRef.current = introActive;
   const revealSettleTimerRef = useRef(null);
   const [theme, setTheme] = useState(() => {
     try {
@@ -1953,26 +2321,68 @@ export default function App() {
     });
   };
 
-  useEffect(() => {
-    let cleanup;
-    const rafId = requestAnimationFrame(() => {
-      cleanup = initPortfolioAnimations({ skipHeroIntro: introActiveRef.current });
-      if (introActiveRef.current) {
-        setPortfolioSmoothScrollPaused(true);
-      }
-    });
-    return () => {
-      cancelAnimationFrame(rafId);
-      if (cleanup) cleanup();
-    };
+  const animationsApiRef = useRef(null);
+  const animationsCleanupRef = useRef(null);
+  const animationsInitializedRef = useRef(false);
+  const skipHeroIntroOnInitRef = useRef(introActive || Boolean(getDeepLinkProject(typeof window !== 'undefined' ? window.location.hash : '')));
+
+  const setSmoothScrollPaused = useCallback((paused) => {
+    document.documentElement.classList.toggle('lenis-stopped', paused);
+    animationsApiRef.current?.setPortfolioSmoothScrollPaused?.(paused);
   }, []);
+
+  useEffect(() => {
+    if (introActive || animationsInitializedRef.current) return undefined;
+
+    let cancelled = false;
+    let idleHandle = 0;
+    let timerHandle = 0;
+
+    const bootAnimations = () => {
+      import('./animations.js')
+        .then((mod) => {
+          if (cancelled || animationsInitializedRef.current) return;
+          animationsInitializedRef.current = true;
+          animationsApiRef.current = mod;
+          animationsCleanupRef.current = mod.initPortfolioAnimations({
+            skipHeroIntro: skipHeroIntroOnInitRef.current,
+          });
+        })
+        .catch(() => {});
+    };
+
+    if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+      idleHandle = window.requestIdleCallback(bootAnimations, { timeout: 1400 });
+    } else {
+      timerHandle = window.setTimeout(bootAnimations, 120);
+    }
+
+    return () => {
+      cancelled = true;
+      if (idleHandle && typeof window !== 'undefined' && 'cancelIdleCallback' in window) {
+        window.cancelIdleCallback(idleHandle);
+      }
+      if (timerHandle) {
+        window.clearTimeout(timerHandle);
+      }
+    };
+  }, [introActive]);
+
+  useEffect(
+    () => () => {
+      animationsCleanupRef.current?.();
+      animationsCleanupRef.current = null;
+      animationsInitializedRef.current = false;
+    },
+    []
+  );
 
   useEffect(() => {
     const root = document.documentElement;
     if (introActive) {
       root.classList.add('intro-active');
       document.body.classList.add('intro-open');
-      setPortfolioSmoothScrollPaused(true);
+      setSmoothScrollPaused(true);
       try {
         window.sessionStorage.setItem(INTRO_SEEN_KEY, '1');
       } catch (_) {}
@@ -1980,14 +2390,15 @@ export default function App() {
       root.classList.remove('intro-active');
       document.body.classList.remove('intro-open');
       if (!scrollLockRef.current) {
-        setPortfolioSmoothScrollPaused(false);
+        setSmoothScrollPaused(false);
       }
     }
     return () => {
       root.classList.remove('intro-active');
+      root.classList.remove('intro-revealing');
       document.body.classList.remove('intro-open');
     };
-  }, [introActive]);
+  }, [introActive, setSmoothScrollPaused]);
 
   useEffect(() => () => {
     if (revealSettleTimerRef.current) {
@@ -2000,22 +2411,25 @@ export default function App() {
     if (revealSettleTimerRef.current) {
       window.clearTimeout(revealSettleTimerRef.current);
     }
+    document.documentElement.classList.add('intro-revealing');
     setIntroStage('revealing');
     revealSettleTimerRef.current = window.setTimeout(() => {
+      document.documentElement.classList.remove('intro-revealing');
       setIntroStage('idle');
       revealSettleTimerRef.current = null;
     }, 2250);
   }, []);
 
   const handleIntroFinish = useCallback(() => {
+    document.documentElement.classList.remove('intro-revealing');
     setIntroActive(false);
-    setPortfolioSmoothScrollPaused(false);
+    setSmoothScrollPaused(false);
     window.scrollTo({ top: 0, behavior: 'instant' });
     window.requestAnimationFrame(() => {
       window.dispatchEvent(new Event('scroll'));
       window.dispatchEvent(new Event('resize'));
     });
-  }, []);
+  }, [setSmoothScrollPaused]);
 
   const handleReplayIntro = useCallback(() => {
     if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -2028,13 +2442,14 @@ export default function App() {
     setMenuOpen(false);
     window.scrollTo({ top: 0, behavior: 'instant' });
     window.dispatchEvent(new Event('scroll'));
+    document.documentElement.classList.remove('intro-revealing');
     document.documentElement.classList.add('intro-active');
     document.body.classList.add('intro-open');
-    setPortfolioSmoothScrollPaused(true);
+    setSmoothScrollPaused(true);
     setIntroStage('holding');
     setIntroRunId((prev) => prev + 1);
     setIntroActive(true);
-  }, []);
+  }, [setSmoothScrollPaused]);
 
   useEffect(() => {
     document.body.classList.toggle('menu-open', menuOpen);
@@ -2083,7 +2498,7 @@ export default function App() {
         paddingRight: document.body.style.paddingRight,
       },
     };
-    setPortfolioSmoothScrollPaused(true);
+    setSmoothScrollPaused(true);
     document.documentElement.style.setProperty('--scrollbar-gap', `${scrollbarGap}px`);
     document.body.classList.add('gallery-open');
     document.body.style.position = 'fixed';
@@ -2095,7 +2510,7 @@ export default function App() {
     if (scrollbarGap > 0) {
       document.body.style.paddingRight = `${scrollbarGap}px`;
     }
-  }, []);
+  }, [setSmoothScrollPaused]);
 
   const unlockBodyScroll = useCallback(() => {
     const saved = scrollLockRef.current;
@@ -2106,8 +2521,8 @@ export default function App() {
     document.body.classList.remove('gallery-open');
     document.documentElement.style.removeProperty('--scrollbar-gap');
     window.scrollTo({ top: savedY, behavior: 'instant' });
-    setPortfolioSmoothScrollPaused(false);
-  }, []);
+    setSmoothScrollPaused(false);
+  }, [setSmoothScrollPaused]);
 
   useEffect(() => () => {
     unlockBodyScroll();
@@ -2115,9 +2530,14 @@ export default function App() {
 
   const handleOpenGallery = useCallback(
     (project, triggerEl) => {
-      lastTriggerRef.current = triggerEl || null;
+      const resolvedTrigger =
+        triggerEl ||
+        document.querySelector(`[data-project-slug="${project.slug}"]`) ||
+        null;
+      lastTriggerRef.current = resolvedTrigger;
       lockBodyScroll();
-      setGalleryRequest({ project, triggerEl, key: Date.now() });
+      trackAnalytics('gallery opened', { project: project.name });
+      setGalleryRequest({ project, triggerEl: resolvedTrigger, key: Date.now() });
     },
     [lockBodyScroll]
   );
@@ -2132,77 +2552,121 @@ export default function App() {
     lastTriggerRef.current = null;
   }, [unlockBodyScroll]);
 
+  // Open project gallery on initial deep link (#projects/smartats or #projects/flowstock) & hashchange
+  useEffect(() => {
+    let timerId = 0;
+
+    const openFromHash = (immediate) => {
+      const deepProject = getDeepLinkProject(window.location.hash);
+      if (!deepProject) return;
+      const projectsSection = document.getElementById('projects');
+      if (projectsSection) {
+        projectsSection.scrollIntoView({ behavior: immediate ? 'instant' : 'smooth' });
+      }
+      const triggerEl = document.querySelector(`[data-project-slug="${deepProject.slug}"]`);
+      if (immediate) {
+        timerId = window.setTimeout(() => {
+          handleOpenGallery(deepProject, triggerEl);
+        }, 60);
+      } else {
+        handleOpenGallery(deepProject, triggerEl);
+      }
+    };
+
+    if (getDeepLinkProject(window.location.hash)) {
+      openFromHash(true);
+    }
+
+    const onHashChange = () => {
+      const deepProject = getDeepLinkProject(window.location.hash);
+      if (deepProject) {
+        openFromHash(false);
+      }
+    };
+
+    window.addEventListener('hashchange', onHashChange);
+    return () => {
+      if (timerId) window.clearTimeout(timerId);
+      window.removeEventListener('hashchange', onHashChange);
+    };
+  }, [handleOpenGallery]);
+
   const isGalleryOpen = Boolean(galleryRequest);
 
   return (
     <MotionConfig reducedMotion="user">
-      <div
-        className="page-inert-root"
-        inert={isGalleryOpen || introStage === 'holding' || undefined}
-      >
-        <a href="#main" className="skip-link hud-label">Skip to content</a>
-        <TopProgress />
-        <ScrollRuler />
-        <DockChrome />
-        <CopyToast toastMessage={toastMessage} />
-        <Navigation
-          theme={theme}
-          onToggleTheme={toggleTheme}
-          menuOpen={menuOpen}
-          onToggleMenu={(force) => {
-            setMenuOpen((prev) => (typeof force === 'boolean' ? force : !prev));
-          }}
-        />
-
-        <main id="main" tabIndex={-1}>
-          <Hero
-            introStage={introStage}
-            introActive={introActive}
-            paused={isGalleryOpen || menuOpen}
-          />
-          <ProjectsSection onOpenGallery={handleOpenGallery} />
-          <SkillsSection />
-          <AboutSection />
-          <ContactSection onCopyEmail={handleCopyEmail} />
-        </main>
-
-        <Footer />
-      </div>
-
-      {!introActive && !isGalleryOpen && !menuOpen ? (
-        <button
-          type="button"
-          className="intro-replay"
-          onClick={handleReplayIntro}
-          aria-label="Replay landing intro animation"
+      <ErrorBoundary>
+        <div
+          className="page-inert-root"
+          inert={isGalleryOpen || introStage === 'holding' || undefined}
         >
-          <span aria-hidden="true">↻</span>
-          <span>Replay intro</span>
-        </button>
-      ) : null}
-
-      {introActive ? (
-        <Suspense fallback={null}>
-          <IntroGalaxy
-            key={introRunId}
-            active={introActive}
+          <a href="#main" className="skip-link hud-label">Skip to content</a>
+          <TopProgress />
+          <ScrollRuler />
+          <DockChrome />
+          <CopyToast toastMessage={toastMessage} />
+          <Navigation
             theme={theme}
             onToggleTheme={toggleTheme}
-            onReveal={handleIntroReveal}
-            onFinish={handleIntroFinish}
+            menuOpen={menuOpen}
+            onToggleMenu={(force) => {
+              setMenuOpen((prev) => (typeof force === 'boolean' ? force : !prev));
+            }}
           />
-        </Suspense>
-      ) : null}
 
-      <AnimatePresence onExitComplete={handleGalleryExitComplete}>
-        {galleryRequest ? (
-          <ProjectGalleryDialog
-            key="project-gallery-overlay"
-            request={galleryRequest}
-            onClosed={handleCloseGallery}
-          />
+          <main id="main" tabIndex={-1} inert={menuOpen || undefined}>
+            <Hero
+              introStage={introStage}
+              introActive={introActive}
+              paused={isGalleryOpen || menuOpen}
+            />
+            <ProjectsSection onOpenGallery={handleOpenGallery} />
+            <SkillsSection />
+            <AboutSection />
+            <ContactSection onCopyEmail={handleCopyEmail} />
+          </main>
+
+          <div inert={menuOpen || undefined}>
+            <Footer />
+          </div>
+        </div>
+
+        {!introActive && !isGalleryOpen && !menuOpen ? (
+          <button
+            type="button"
+            className="intro-replay"
+            onClick={handleReplayIntro}
+            aria-label="Replay landing intro animation"
+          >
+            <span aria-hidden="true">↻</span>
+            <span>Replay intro</span>
+          </button>
         ) : null}
-      </AnimatePresence>
+
+        {introActive ? (
+          <Suspense fallback={null}>
+            <IntroGalaxy
+              key={introRunId}
+              active={introActive}
+              theme={theme}
+              onToggleTheme={toggleTheme}
+              onReveal={handleIntroReveal}
+              onFinish={handleIntroFinish}
+            />
+          </Suspense>
+        ) : null}
+
+        <AnimatePresence onExitComplete={handleGalleryExitComplete}>
+          {galleryRequest ? (
+            <ProjectGalleryDialog
+              key="project-gallery-overlay"
+              request={galleryRequest}
+              onClosed={handleCloseGallery}
+            />
+          ) : null}
+        </AnimatePresence>
+      </ErrorBoundary>
+      <Analytics />
     </MotionConfig>
   );
 }
