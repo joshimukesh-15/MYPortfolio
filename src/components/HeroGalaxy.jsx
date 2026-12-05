@@ -185,6 +185,7 @@ export default function HeroGalaxy({ active = true, paused = false }) {
           engine.resize(width, height, centerYRatio);
           engine.syncTheme();
           drawStaticOrCurrent(spinAngle);
+          canvas.classList.add('is-ready');
           syncLoop();
         })
         .catch(() => {
@@ -195,6 +196,7 @@ export default function HeroGalaxy({ active = true, paused = false }) {
           engine.resize(width, height, centerYRatio);
           engine.syncTheme();
           drawStaticOrCurrent(spinAngle);
+          canvas.classList.add('is-ready');
           syncLoop();
         });
     };
@@ -210,6 +212,7 @@ export default function HeroGalaxy({ active = true, paused = false }) {
 
     return () => {
       disposed = true;
+      canvas.classList.remove('is-ready');
       syncLoopRef.current = null;
       if (startRafId) {
         window.cancelAnimationFrame(startRafId);

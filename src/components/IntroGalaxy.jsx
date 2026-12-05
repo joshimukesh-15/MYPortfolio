@@ -154,11 +154,11 @@ export default function IntroGalaxy({
           uPrev = clamp01((ts - trailDt) / 2.1);
           prevCam = 3.2 - 3.05 * uPrev * uPrev * uPrev;
         }
-        if (u > 0.86 && !revealed) {
+        if (u > 0.80 && !revealed) {
           revealed = true;
           onRevealRef.current?.();
         }
-        if (ts > 2.85) {
+        if (ts > 3.05) {
           finish();
           return;
         }

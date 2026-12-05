@@ -2324,11 +2324,31 @@ export default function App() {
   const animationsApiRef = useRef(null);
   const animationsCleanupRef = useRef(null);
   const animationsInitializedRef = useRef(false);
+  const animationsBootPromiseRef = useRef(null);
   const skipHeroIntroOnInitRef = useRef(introActive || Boolean(getDeepLinkProject(typeof window !== 'undefined' ? window.location.hash : '')));
 
   const setSmoothScrollPaused = useCallback((paused) => {
     document.documentElement.classList.toggle('lenis-stopped', paused);
     animationsApiRef.current?.setPortfolioSmoothScrollPaused?.(paused);
+  }, []);
+
+  const ensureAnimationsBooted = useCallback(() => {
+    if (animationsInitializedRef.current || animationsBootPromiseRef.current) {
+      return animationsBootPromiseRef.current;
+    }
+    animationsBootPromiseRef.current = import('./animations.js')
+      .then((mod) => {
+        if (animationsInitializedRef.current) return;
+        animationsInitializedRef.current = true;
+        animationsApiRef.current = mod;
+        animationsCleanupRef.current = mod.initPortfolioAnimations({
+          skipHeroIntro: skipHeroIntroOnInitRef.current,
+        });
+      })
+      .catch(() => {
+        animationsBootPromiseRef.current = null;
+      });
+    return animationsBootPromiseRef.current;
   }, []);
 
   useEffect(() => {
@@ -2339,16 +2359,8 @@ export default function App() {
     let timerHandle = 0;
 
     const bootAnimations = () => {
-      import('./animations.js')
-        .then((mod) => {
-          if (cancelled || animationsInitializedRef.current) return;
-          animationsInitializedRef.current = true;
-          animationsApiRef.current = mod;
-          animationsCleanupRef.current = mod.initPortfolioAnimations({
-            skipHeroIntro: skipHeroIntroOnInitRef.current,
-          });
-        })
-        .catch(() => {});
+      if (cancelled) return;
+      ensureAnimationsBooted();
     };
 
     if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
@@ -2366,13 +2378,14 @@ export default function App() {
         window.clearTimeout(timerHandle);
       }
     };
-  }, [introActive]);
+  }, [introActive, ensureAnimationsBooted]);
 
   useEffect(
     () => () => {
       animationsCleanupRef.current?.();
       animationsCleanupRef.current = null;
       animationsInitializedRef.current = false;
+      animationsBootPromiseRef.current = null;
     },
     []
   );
@@ -2410,24 +2423,30 @@ export default function App() {
   const handleIntroReveal = useCallback(() => {
     if (revealSettleTimerRef.current) {
       window.clearTimeout(revealSettleTimerRef.current);
+      revealSettleTimerRef.current = null;
     }
     document.documentElement.classList.add('intro-revealing');
     setIntroStage('revealing');
+    ensureAnimationsBooted();
     revealSettleTimerRef.current = window.setTimeout(() => {
       document.documentElement.classList.remove('intro-revealing');
       setIntroStage('idle');
       revealSettleTimerRef.current = null;
-    }, 2250);
-  }, []);
+    }, 2800);
+  }, [ensureAnimationsBooted]);
 
   const handleIntroFinish = useCallback(() => {
+    if (revealSettleTimerRef.current) {
+      window.clearTimeout(revealSettleTimerRef.current);
+      revealSettleTimerRef.current = null;
+    }
     document.documentElement.classList.remove('intro-revealing');
+    setIntroStage('idle');
     setIntroActive(false);
     setSmoothScrollPaused(false);
     window.scrollTo({ top: 0, behavior: 'instant' });
     window.requestAnimationFrame(() => {
       window.dispatchEvent(new Event('scroll'));
-      window.dispatchEvent(new Event('resize'));
     });
   }, [setSmoothScrollPaused]);
 
