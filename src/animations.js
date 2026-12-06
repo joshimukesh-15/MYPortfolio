@@ -168,12 +168,13 @@ export function initPortfolioAnimations(options = {}) {
 
       const projectFrames = gsap.utils.toArray('.project-screenshot-frame');
       projectFrames.forEach((frame) => {
+        const img = frame.querySelector('.project-screenshot');
         gsap.fromTo(
           frame,
-          { clipPath: 'inset(7% 0 0 0)' },
+          { clipPath: 'inset(14% 0 0 0 round var(--radius-md))' },
           {
-            clipPath: 'inset(0% 0 0 0)',
-            duration: 0.85,
+            clipPath: 'inset(0% 0 0 0 round var(--radius-md))',
+            duration: 0.9,
             ease: 'power3.out',
             clearProps: 'clipPath',
             scrollTrigger: {
@@ -183,6 +184,23 @@ export function initPortfolioAnimations(options = {}) {
             },
           }
         );
+        if (img) {
+          gsap.fromTo(
+            img,
+            { scale: 1.15 },
+            {
+              scale: 1,
+              duration: 1.05,
+              ease: 'power3.out',
+              clearProps: 'transform',
+              scrollTrigger: {
+                trigger: frame,
+                start: 'top 88%',
+                once: true,
+              },
+            }
+          );
+        }
       });
     }
 
@@ -275,62 +293,39 @@ export function initPortfolioAnimations(options = {}) {
       const stageBits = gsap.utils.toArray(
         '.hero-badge, .hero-title, .hero-lede, .hero-actions'
       );
-      const bladeStart = 'inset(-20% 0 -20% 100%)';
-      const bladeEnd = 'inset(-20% 0 -20% 0%)';
 
       if (wmLetters.length) {
         if (!isTouch && !skipHeroIntro) {
-          gsap.set(wmLetters, { opacity: 0 });
+          wordmark.classList.add('hero-wordmark--masked');
+          gsap.set(wmLetters, { yPercent: 110, opacity: 0 });
 
           const runIntro = () => {
-            const total = wordmark.offsetWidth;
-            const firstWidth = wmLetters[0].offsetWidth;
-
-            if (!total || !firstWidth) {
-              gsap.set(wmLetters, { opacity: 1 });
-              startDock();
-              return;
-            }
-
-            const startShift = -(total - firstWidth) - wordmark.offsetHeight * 0.12;
-
-            const intro = gsap.timeline({ delay: 0.12 });
+            const intro = gsap.timeline({ delay: 0.08 });
 
             intro
-              .fromTo(
-                wmLetters[0],
-                { x: total * 0.5 - firstWidth * 0.5, opacity: 0, clipPath: bladeStart },
-                { x: 0, opacity: 1, clipPath: bladeEnd, duration: 1.15, ease: 'power3.inOut' },
-                0
-              )
-              .fromTo(
-                wmLetters.slice(1),
-                { x: startShift, opacity: 0, clipPath: bladeStart },
-                {
-                  x: 0,
-                  opacity: 1,
-                  clipPath: bladeEnd,
-                  duration: 1.2,
-                  ease: 'power3.inOut',
-                  stagger: 0.012,
-                  onComplete: () => {
-                    gsap.set(wmLetters, { clearProps: 'transform,opacity,clipPath' });
-                    startDock();
-                  },
+              .to(wmLetters, {
+                yPercent: 0,
+                opacity: 1,
+                duration: 0.85,
+                ease: 'power3.out',
+                stagger: 0.045,
+                onComplete: () => {
+                  wordmark.classList.remove('hero-wordmark--masked');
+                  gsap.set(wmLetters, { clearProps: 'transform,opacity' });
+                  startDock();
                 },
-                0.02
-              )
+              })
               .fromTo(
                 stageBits,
                 { y: 18, opacity: 0 },
-                { y: 0, opacity: 1, duration: 0.85, stagger: 0.07, ease: 'power3.out' },
-                0.55
+                { y: 0, opacity: 1, duration: 0.75, stagger: 0.06, ease: 'power3.out' },
+                0.32
               )
               .fromTo(
                 '.hero-scroll',
                 { opacity: 0 },
-                { opacity: 1, duration: 0.6, ease: 'power2.out' },
-                0.95
+                { opacity: 1, duration: 0.65, ease: 'power2.out' },
+                0.75
               );
           };
 
@@ -341,7 +336,7 @@ export function initPortfolioAnimations(options = {}) {
 
           fontsReady.then(() => window.requestAnimationFrame(runIntro));
         } else {
-          // Mobile/touch: paint immediately for fast LCP
+          // Mobile/touch or post-intro: paint immediately for fast LCP
           gsap.set(wmLetters, { opacity: 1 });
           startDock();
         }
@@ -349,64 +344,49 @@ export function initPortfolioAnimations(options = {}) {
     }
 
     /* -------------------------------------------------------------- */
-    /* Section titles: every letter flies in, like the hero wordmark  */
+    /* Section titles: masked line-by-line reveal                     */
     /* -------------------------------------------------------------- */
     if (!isReducedMotion) {
       const titles = gsap.utils.toArray('.section-title, .contact-title');
 
-      const splitNode = (node) => {
-        Array.from(node.childNodes).forEach((child) => {
-          if (child.nodeType === 3) {
-            const frag = document.createDocumentFragment();
-            child.textContent.split(/(\s+)/).forEach((part) => {
-              if (!part) return;
-              if (/^\s+$/.test(part)) {
-                frag.appendChild(document.createTextNode(' '));
-                return;
-              }
-              const word = document.createElement('span');
-              word.className = 'fly-word';
-              part.split('').forEach((char) => {
-                const letter = document.createElement('span');
-                letter.className = 'fly-letter';
-                letter.setAttribute('aria-hidden', 'true');
-                letter.textContent = char;
-                word.appendChild(letter);
-              });
-              frag.appendChild(word);
-            });
-            node.replaceChild(frag, child);
-          } else if (child.nodeType === 1) {
-            splitNode(child);
-          }
+      const wrapLineNodes = (title) => {
+        const frag = document.createDocumentFragment();
+        Array.from(title.childNodes).forEach((child) => {
+          const mask = document.createElement('span');
+          mask.className = 'line-mask';
+          const inner = document.createElement('span');
+          inner.className = 'line-inner';
+          inner.appendChild(child.cloneNode(true));
+          mask.appendChild(inner);
+          frag.appendChild(mask);
         });
+        title.replaceChildren(frag);
       };
 
       titles.forEach((title) => {
-        if (!title.dataset.split) {
+        if (!title.dataset.lineSplit) {
           title.setAttribute('aria-label', title.textContent.replace(/\s+/g, ' ').trim());
-          splitNode(title);
-          title.dataset.split = 'true';
+          wrapLineNodes(title);
+          title.dataset.lineSplit = 'true';
         }
 
-        const letters = title.querySelectorAll('.fly-letter');
-        if (!letters.length) return;
+        const lines = title.querySelectorAll('.line-inner');
+        if (!lines.length) return;
 
         gsap.fromTo(
-          letters,
-          { x: 160, y: -48, rotate: 7, opacity: 0 },
+          lines,
+          { yPercent: 112, opacity: 0 },
           {
-            x: 0,
-            y: 0,
-            rotate: 0,
+            yPercent: 0,
             opacity: 1,
-            duration: 0.95,
+            duration: 0.78,
             ease: 'power3.out',
-            stagger: { each: 0.028, from: 'end' },
+            stagger: 0.065,
+            clearProps: 'transform,opacity',
             scrollTrigger: {
               trigger: title,
-              start: 'top 88%',
-              toggleActions: 'play none none reverse',
+              start: 'top 90%',
+              once: true,
             },
           }
         );
@@ -420,6 +400,278 @@ export function initPortfolioAnimations(options = {}) {
 
     ScrollTrigger.refresh();
   });
+
+  /* ---------------------------------------------------------------- */
+  /* Phase 1: Magnetic CTAs & Card spotlight (fine pointer only)      */
+  /* ---------------------------------------------------------------- */
+
+  const hasFinePointer =
+    window.matchMedia('(hover: hover) and (pointer: fine)').matches && !isReducedMotion;
+
+  if (hasFinePointer) {
+    let activeMagEl = null;
+    let magRect = null;
+    let magRaf = 0;
+    let magClientX = 0;
+    let magClientY = 0;
+
+    let activeSpotEl = null;
+    let spotRect = null;
+    let spotRaf = 0;
+    let spotClientX = 0;
+    let spotClientY = 0;
+
+    const resetMagnetic = (el) => {
+      if (!el) return;
+      el.classList.remove('is-magnetic-active');
+      el.style.transform = '';
+    };
+
+    const flushMagnetic = () => {
+      magRaf = 0;
+      if (!activeMagEl || !magRect || !magRect.width || !magRect.height) return;
+      const dx = (magClientX - (magRect.left + magRect.width / 2)) / (magRect.width / 2);
+      const dy = (magClientY - (magRect.top + magRect.height / 2)) / (magRect.height / 2);
+      const pullX = Math.max(-6, Math.min(6, dx * 6));
+      const pullY = Math.max(-5, Math.min(5, dy * 5));
+      activeMagEl.style.transform = `translate3d(${pullX.toFixed(2)}px, ${pullY.toFixed(2)}px, 0)`;
+    };
+
+    const flushSpotlight = () => {
+      spotRaf = 0;
+      if (!activeSpotEl || !spotRect || !spotRect.width || !spotRect.height) return;
+      const px = Math.max(0, Math.min(100, ((spotClientX - spotRect.left) / spotRect.width) * 100));
+      const py = Math.max(0, Math.min(100, ((spotClientY - spotRect.top) / spotRect.height) * 100));
+      activeSpotEl.style.setProperty('--spot-x', `${px.toFixed(1)}%`);
+      activeSpotEl.style.setProperty('--spot-y', `${py.toFixed(1)}%`);
+    };
+
+    addManagedListener(
+      document,
+      'pointermove',
+      (event) => {
+        if (event.pointerType !== 'mouse') return;
+
+        const magTarget = event.target?.closest?.('.btn, .nav-cta');
+        if (magTarget !== activeMagEl) {
+          resetMagnetic(activeMagEl);
+          activeMagEl = magTarget || null;
+          magRect = activeMagEl ? activeMagEl.getBoundingClientRect() : null;
+          if (activeMagEl) {
+            activeMagEl.classList.add('is-magnetic-active');
+          }
+        }
+        if (activeMagEl) {
+          magClientX = event.clientX;
+          magClientY = event.clientY;
+          if (!magRaf) {
+            magRaf = window.requestAnimationFrame(flushMagnetic);
+          }
+        }
+
+        const spotTarget = event.target?.closest?.('.project-card, .skill-card');
+        if (spotTarget !== activeSpotEl) {
+          activeSpotEl = spotTarget || null;
+          spotRect = activeSpotEl ? activeSpotEl.getBoundingClientRect() : null;
+        }
+        if (activeSpotEl) {
+          spotClientX = event.clientX;
+          spotClientY = event.clientY;
+          if (!spotRaf) {
+            spotRaf = window.requestAnimationFrame(flushSpotlight);
+          }
+        }
+      },
+      { passive: true }
+    );
+
+    addManagedListener(
+      document,
+      'pointerleave',
+      () => {
+        resetMagnetic(activeMagEl);
+        activeMagEl = null;
+        magRect = null;
+        activeSpotEl = null;
+        spotRect = null;
+      },
+      { passive: true }
+    );
+
+    cleanups.push(() => {
+      if (magRaf) window.cancelAnimationFrame(magRaf);
+      if (spotRaf) window.cancelAnimationFrame(spotRaf);
+      resetMagnetic(activeMagEl);
+    });
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Phase 2: Scroll-velocity skills marquee (single ticker)          */
+  /* ---------------------------------------------------------------- */
+
+  const marquee = document.querySelector('.skills-marquee');
+  const marqueeTrack = marquee?.querySelector('.skills-marquee-track');
+  const marqueeFirstGroup = marquee?.querySelector('.skills-marquee-group');
+
+  if (marquee && marqueeTrack && marqueeFirstGroup && !isReducedMotion) {
+    let marqueeVisible = false;
+    let marqueeWidth = marqueeFirstGroup.offsetWidth || 1;
+    let marqueeOffset = 0;
+    let marqueeVelBoost = 0;
+    let lastScrollY = window.scrollY;
+
+    const marqueeIo =
+      'IntersectionObserver' in window
+        ? new IntersectionObserver(
+            (entries) => {
+              marqueeVisible = Boolean(entries[0]?.isIntersecting);
+              if (marqueeVisible) {
+                marqueeWidth = marqueeFirstGroup.offsetWidth || 1;
+              }
+            },
+            { threshold: 0.01 }
+          )
+        : null;
+
+    if (marqueeIo) {
+      marqueeIo.observe(marquee);
+      cleanups.push(() => marqueeIo.disconnect());
+    } else {
+      marqueeVisible = true;
+    }
+
+    const onMarqueeTick = (_time, deltaMs) => {
+      if (!marqueeVisible || document.hidden || marqueeWidth <= 0) return;
+      const sy = window.scrollY;
+      const scrollDelta = sy - lastScrollY;
+      lastScrollY = sy;
+
+      // Velocity boost with strict cap (4.5x base)
+      const instantBoost = Math.max(-4.5, Math.min(4.5, scrollDelta * 0.09));
+      marqueeVelBoost += (instantBoost - marqueeVelBoost) * 0.14;
+
+      const dt = Math.min(0.05, Math.max(0.004, (deltaMs || 16.67) / 1000));
+      const speed = 36 + Math.abs(marqueeVelBoost) * 38;
+      const dir = marqueeVelBoost < -0.25 ? -1 : 1;
+
+      marqueeOffset = (marqueeOffset + dir * speed * dt) % marqueeWidth;
+      if (marqueeOffset < 0) marqueeOffset += marqueeWidth;
+
+      marqueeTrack.style.transform = `translate3d(${-marqueeOffset.toFixed(2)}px, 0, 0)`;
+    };
+
+    gsap.ticker.add(onMarqueeTick);
+    cleanups.push(() => gsap.ticker.remove(onMarqueeTick));
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Phase 2: Custom desktop cursor (transform & opacity only)        */
+  /* ---------------------------------------------------------------- */
+
+  const cursorEl = document.getElementById('custom-cursor');
+  if (cursorEl && hasFinePointer) {
+    let curX = -100;
+    let curY = -100;
+    let targetX = -100;
+    let targetY = -100;
+    let curScale = 0.22;
+    let targetScale = 0.22;
+    let cursorVisible = false;
+    let cursorViewMode = false;
+
+    const updateCursorState = (target) => {
+      if (!target || document.getSelection()?.type === 'Range') {
+        cursorVisible = false;
+        cursorViewMode = false;
+        return;
+      }
+
+      if (target.closest('input, textarea, select, [contenteditable="true"]')) {
+        cursorVisible = false;
+        cursorViewMode = false;
+        return;
+      }
+
+      cursorVisible = true;
+
+      const isProjectMedia = Boolean(target.closest('.project-media-trigger'));
+      const isActionLink = Boolean(target.closest('a, button, [role="tab"]')) && !isProjectMedia;
+
+      if (isProjectMedia) {
+        targetScale = 1;
+        cursorViewMode = true;
+      } else if (isActionLink) {
+        targetScale = 0.14;
+        cursorViewMode = false;
+      } else {
+        targetScale = 0.22;
+        cursorViewMode = false;
+      }
+    };
+
+    addManagedListener(
+      document,
+      'pointermove',
+      (event) => {
+        if (event.pointerType !== 'mouse') return;
+        targetX = event.clientX;
+        targetY = event.clientY;
+        updateCursorState(event.target);
+      },
+      { passive: true }
+    );
+
+    addManagedListener(
+      document,
+      'pointerleave',
+      () => {
+        cursorVisible = false;
+        cursorViewMode = false;
+      },
+      { passive: true }
+    );
+
+    addManagedListener(
+      document,
+      'selectionchange',
+      () => {
+        if (document.getSelection()?.type === 'Range') {
+          cursorVisible = false;
+          cursorViewMode = false;
+        }
+      },
+      { passive: true }
+    );
+
+    addManagedListener(
+      window,
+      'scroll',
+      () => {
+        if (cursorVisible && targetX >= 0 && targetY >= 0) {
+          updateCursorState(document.elementFromPoint(targetX, targetY));
+        }
+      },
+      { passive: true }
+    );
+
+    const onCursorTick = () => {
+      if (document.hidden) return;
+      curX += (targetX - curX) * 0.22;
+      curY += (targetY - curY) * 0.22;
+      curScale += (targetScale - curScale) * 0.2;
+
+      cursorEl.style.opacity = cursorVisible ? '1' : '0';
+      cursorEl.classList.toggle('is-view', cursorViewMode);
+      cursorEl.style.transform = `translate3d(${curX.toFixed(2)}px, ${curY.toFixed(2)}px, 0) scale(${curScale.toFixed(3)})`;
+    };
+
+    gsap.ticker.add(onCursorTick);
+    cleanups.push(() => {
+      gsap.ticker.remove(onCursorTick);
+      cursorEl.style.opacity = '0';
+      cursorEl.classList.remove('is-view');
+    });
+  }
 
   /* ---------------------------------------------------------------- */
   /* Resize handling                                                   */

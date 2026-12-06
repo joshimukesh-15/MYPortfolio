@@ -1229,7 +1229,11 @@ function ProjectGalleryDialog({ request, onClosed }) {
         dragConstraints={{ top: 0 }}
         dragElastic={0.2}
         dragSnapToOrigin
-        style={isMobileViewport ? { y: dragY } : undefined}
+        style={
+          isMobileViewport
+            ? { y: dragY, borderRadius: 'var(--radius-lg)' }
+            : { borderRadius: 'var(--radius-lg)' }
+        }
         onDragStart={() => setIsAnimating(true)}
         onDragEnd={handleDragEnd}
         exit={isMobileViewport ? { opacity: 0, transition: { duration: 0.22 } } : undefined}
@@ -1317,6 +1321,7 @@ function ProjectGalleryDialog({ request, onClosed }) {
             <motion.div
               className={`pg-frame${isAnimating ? ' is-animating' : ''}`}
               layoutId={sharedLayoutId}
+              style={{ borderRadius: 'var(--radius-md)' }}
               transition={GALLERY_SPRING}
               onLayoutAnimationStart={() => setIsAnimating(true)}
               onLayoutAnimationComplete={() => setIsAnimating(false)}
@@ -1528,6 +1533,7 @@ function ProjectCard({ project, index, onOpenGallery }) {
                 <motion.span
                   className="project-screenshot-layer"
                   layoutId={`pg-frame-${project.index}`}
+                  style={{ borderRadius: 'var(--radius-md)' }}
                   transition={GALLERY_SPRING}
                 >
                   {leadBroken ? (
@@ -1722,6 +1728,33 @@ const SKILL_FILTERS = [
   { id: 'frontend', label: 'Frontend' },
   { id: 'workflow', label: 'Version control' },
 ];
+
+const MARQUEE_SKILLS = SKILL_DOMAINS.flatMap((domain) => domain.skills);
+
+function SkillsMarquee() {
+  return (
+    <div className="skills-marquee" aria-label="Core technologies marquee">
+      <div className="skills-marquee-track">
+        <ul className="skills-marquee-group">
+          {MARQUEE_SKILLS.map((skill) => (
+            <li key={skill} className="skills-marquee-item hud-label">
+              <span className="skills-marquee-dot" aria-hidden="true" />
+              {skill}
+            </li>
+          ))}
+        </ul>
+        <ul className="skills-marquee-group skills-marquee-group--dup" aria-hidden="true">
+          {MARQUEE_SKILLS.map((skill) => (
+            <li key={`dup-${skill}`} className="skills-marquee-item hud-label">
+              <span className="skills-marquee-dot" aria-hidden="true" />
+              {skill}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
 
 function SkillsSection() {
   const [activeCategory, setActiveCategory] = useState('all');
@@ -2259,7 +2292,7 @@ export default function App() {
     } catch (_) {}
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
-      metaTheme.setAttribute('content', theme === 'dark' ? '#121316' : '#f2f1ee');
+      metaTheme.setAttribute('content', theme === 'dark' ? '#070709' : '#f2f1ee');
     }
   }, [theme]);
 
@@ -2306,7 +2339,7 @@ export default function App() {
             ],
           },
           {
-            duration: 520,
+            duration: 640,
             easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
             pseudoElement: '::view-transition-new(root)',
           }
@@ -2440,7 +2473,8 @@ export default function App() {
       window.clearTimeout(revealSettleTimerRef.current);
       revealSettleTimerRef.current = null;
     }
-    document.documentElement.classList.remove('intro-revealing');
+    document.documentElement.classList.remove('intro-active', 'intro-revealing');
+    document.body.classList.remove('intro-open');
     setIntroStage('idle');
     setIntroActive(false);
     setSmoothScrollPaused(false);
@@ -2640,6 +2674,7 @@ export default function App() {
               paused={isGalleryOpen || menuOpen}
             />
             <ProjectsSection onOpenGallery={handleOpenGallery} />
+            <SkillsMarquee />
             <SkillsSection />
             <AboutSection />
             <ContactSection onCopyEmail={handleCopyEmail} />
@@ -2684,6 +2719,10 @@ export default function App() {
             />
           ) : null}
         </AnimatePresence>
+
+        <div id="custom-cursor" className="custom-cursor" aria-hidden="true">
+          <span className="custom-cursor-label hud-label">View</span>
+        </div>
       </ErrorBoundary>
       <Analytics />
     </MotionConfig>

@@ -1,5 +1,6 @@
 const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
 const rand = (min, max) => min + Math.random() * (max - min);
+const gaussRand = () => (Math.random() + Math.random() + Math.random()) / 3 - 0.5;
 export const easeOutCubic = (x) => 1 - Math.pow(1 - x, 3);
 
 let threeModulePromise = null;
@@ -155,13 +156,13 @@ export function readThemePalette() {
     styles.getPropertyValue('--bg'),
     isLight
       ? { hex: '#f2f1ee', rgb: '242,241,238', unit: [242 / 255, 241 / 255, 238 / 255] }
-      : { hex: '#121316', rgb: '18,19,22', unit: [18 / 255, 19 / 255, 22 / 255] }
+      : { hex: '#070709', rgb: '7,7,9', unit: [7 / 255, 7 / 255, 9 / 255] }
   );
   const bgRaised = parseCssColorToRgbTuple(
     styles.getPropertyValue('--bg-raised'),
     isLight
       ? { hex: '#faf9f7', rgb: '250,249,247', unit: [250 / 255, 249 / 255, 247 / 255] }
-      : { hex: '#18191f', rgb: '24,25,31', unit: [24 / 255, 25 / 255, 31 / 255] }
+      : { hex: '#101012', rgb: '16,16,18', unit: [16 / 255, 16 / 255, 18 / 255] }
   );
   const ink = parseCssColorToRgbTuple(
     styles.getPropertyValue('--ink'),
@@ -178,26 +179,31 @@ export function readThemePalette() {
 }
 
 function createStarColorPair(core, radial) {
+  const warmAccent = !core && Math.random() < 0.24;
   let darkHsl;
   if (core) {
-    darkHsl = [40, 22, rand(88, 96)];
-  } else if (Math.random() < 0.14) {
-    darkHsl = [40, 15, 92];
+    darkHsl = [38, 28, rand(90, 98)];
+  } else if (warmAccent) {
+    darkHsl = [rand(24, 36), 90, rand(64, 78)];
+  } else if (Math.random() < 0.18) {
+    darkHsl = [210, 20, rand(90, 96)];
   } else if (radial < 0.45) {
-    darkHsl = [rand(206, 216), 100, rand(72, 86)];
+    darkHsl = [rand(204, 214), 100, rand(72, 86)];
   } else {
-    darkHsl = [rand(212, 222), 100, rand(56, 72)];
+    darkHsl = [rand(210, 222), 96, rand(58, 74)];
   }
 
   let lightHsl;
   if (core) {
-    lightHsl = [226, 55, rand(16, 26)];
-  } else if (Math.random() < 0.14) {
-    lightHsl = [240, 10, 14];
+    lightHsl = [226, 65, rand(14, 24)];
+  } else if (warmAccent) {
+    lightHsl = [rand(22, 32), 82, rand(34, 46)];
+  } else if (Math.random() < 0.18) {
+    lightHsl = [235, 16, 14];
   } else if (radial < 0.45) {
-    lightHsl = [rand(212, 220), 90, rand(44, 56)];
+    lightHsl = [rand(212, 220), 94, rand(32, 46)];
   } else {
-    lightHsl = [rand(216, 226), 85, rand(36, 50)];
+    lightHsl = [rand(216, 226), 90, rand(26, 40)];
   }
 
   return {
@@ -209,7 +215,6 @@ function createStarColorPair(core, radial) {
 }
 
 export function generateStarBuffers(count) {
-  const arms = 4;
   const startAttr = new Float32Array(count * 3);
   const goalAttr = new Float32Array(count * 3);
   const paramsAttr = new Float32Array(count * 4);
@@ -217,15 +222,76 @@ export function generateStarBuffers(count) {
   const lightAttr = new Float32Array(count * 3);
   const fallbackList = new Array(count);
 
+  const spiralTwist = (r) => Math.log(1 + r * 2.55) * 2.75;
+
+  // Star-forming knots placed cleanly along the two primary arms + two secondary spurs
+  const knots = [];
+  for (let k = 0; k < 16; k += 1) {
+    const isPrimary = k < 12;
+    const armIdx = k % 2;
+    const armOffset = isPrimary ? armIdx * Math.PI : armIdx * Math.PI + Math.PI * 0.48;
+    const rKnot = rand(0.42, 2.08);
+    const thetaKnot = armOffset + spiralTwist(rKnot) + gaussRand() * 0.12;
+    knots.push({
+      x: Math.cos(thetaKnot) * rKnot,
+      z: Math.sin(thetaKnot) * rKnot,
+      r: rKnot / 2.3,
+    });
+  }
+
   for (let i = 0; i < count; i += 1) {
-    const core = Math.random() < 0.16;
-    const radial = core ? Math.pow(Math.random(), 2) * 0.2 : Math.pow(Math.random(), 0.72);
-    const r = radial * 2.2;
-    const arm = (i % arms) * ((Math.PI * 2) / arms);
-    const angle = arm + r * 2.25 + (Math.random() - 0.5) * (core ? 2.5 : 0.3 + radial * 0.45);
-    const gx = Math.cos(angle) * r;
-    const gz = Math.sin(angle) * r;
-    const gy = (Math.random() - 0.5) * (core ? 0.24 : 0.1 + radial * 0.12);
+    const roll = Math.random();
+    let gx;
+    let gy;
+    let gz;
+    let radial;
+    let core = false;
+    let knotStar = false;
+
+    if (roll < 0.18) {
+      // Smooth 3D central galactic bulge (no cross/bar alignment)
+      core = true;
+      radial = Math.pow(Math.random(), 1.85) * 0.2;
+      const rCore = radial * 1.85;
+      const theta = rand(0, Math.PI * 2);
+      const phi = Math.acos(rand(-1, 1));
+      gx = Math.sin(phi) * Math.cos(theta) * rCore;
+      gz = Math.sin(phi) * Math.sin(theta) * rCore;
+      gy = Math.cos(phi) * rCore * 0.42;
+    } else if (roll < 0.40) {
+      // Bright star-forming knots hugging the spiral ridge
+      knotStar = true;
+      const knot = knots[i % knots.length];
+      radial = clamp01(knot.r);
+      const jitterR = rand(0.015, 0.13);
+      const jitterA = rand(0, Math.PI * 2);
+      gx = knot.x + Math.cos(jitterA) * jitterR;
+      gz = knot.z + Math.sin(jitterA) * jitterR;
+      gy = gaussRand() * 0.07;
+    } else if (roll < 0.91) {
+      // Structured logarithmic spiral arms: 2 primary + 2 finer secondary spurs
+      const isPrimaryArm = Math.random() < 0.68;
+      const armBase = isPrimaryArm
+        ? (i % 2) * Math.PI
+        : (i % 2) * Math.PI + Math.PI * 0.48;
+      radial = 0.13 + Math.pow(Math.random(), 0.82) * 0.87;
+      const r = radial * 2.32;
+      const crossSpread = gaussRand() * (isPrimaryArm ? 0.2 + radial * 0.34 : 0.15 + radial * 0.26);
+      const angle = armBase + spiralTwist(r) + crossSpread;
+      const radiusNoise = gaussRand() * (0.05 + radial * 0.09);
+      const rFinal = Math.max(0.22, r + radiusNoise);
+      gx = Math.cos(angle) * rFinal;
+      gz = Math.sin(angle) * rFinal;
+      gy = gaussRand() * (0.07 + radial * 0.11);
+    } else {
+      // Sparse outer disk/halo field stars for photographic depth
+      radial = rand(0.25, 1.0);
+      const rField = radial * 2.45;
+      const theta = rand(0, Math.PI * 2);
+      gx = Math.cos(theta) * rField;
+      gz = Math.sin(theta) * rField;
+      gy = gaussRand() * 0.24;
+    }
 
     const a = rand(0, Math.PI * 2);
     const e = rand(-0.9, 0.9);
@@ -234,9 +300,14 @@ export function generateStarBuffers(count) {
     const sy = Math.sin(e) * R * 0.6;
     const sz = Math.sin(a) * Math.cos(e) * R;
 
-    const d = (1 - radial) * 0.35 + Math.random() * 0.55;
-    const sz2 = core ? rand(1.1, 2.3) : rand(0.9, 1.9);
-    const al = core ? rand(0.65, 1) : rand(0.42, 0.95);
+    const d = (core ? 0.08 : 0.16 + radial * 0.56) + Math.random() * 0.18;
+    const heroStar = knotStar ? Math.random() < 0.34 : !core && Math.random() < 0.08;
+    const sz2 = core
+      ? rand(1.6, 3.0)
+      : heroStar
+        ? rand(2.8, 4.6)
+        : rand(1.15, 2.3);
+    const al = core ? rand(0.86, 1) : heroStar ? rand(0.92, 1) : rand(0.6, 0.96);
     const ph = rand(0, Math.PI * 2);
     const { darkRgb, lightRgb, darkCss, lightCss } = createStarColorPair(core, radial);
 
@@ -311,19 +382,21 @@ export const BG_FRAGMENT_SHADER = `
     float dist = length(fragPx - uCenterPx);
     float normDist = dist / max(1.0, uGlowRadius);
 
-    // Smooth exponential corona (no hard circular edge) revealed once galaxy forms
-    float wCore = exp(-normDist * normDist * 2.6) * uGlowGain;
+    // Smooth exponential nucleus + corona (no hard circular edge) revealed once galaxy forms
+    float wNucleus = exp(-normDist * normDist * 14.0) * uGlowGain;
+    float wCore = exp(-normDist * normDist * 2.8) * uGlowGain;
     float wHalo = exp(-normDist * normDist * 0.65) * uGlowGain;
 
     vec3 coreCol = mix(uInk, uAccent, uLightMix);
-    float coreAlpha = mix(0.24 + uFlash * 0.55, 0.14 + uFlash * 0.30, uLightMix);
-    float midAlpha = mix(0.11, 0.07, uLightMix) + uSwoopU * 0.22;
+    float nucleusAlpha = mix(0.56 + uFlash * 0.50, 0.16 + uFlash * 0.28, uLightMix);
+    float coreAlpha = mix(0.22 + uFlash * 0.45, 0.14 + uFlash * 0.30, uLightMix);
+    float midAlpha = mix(0.025, 0.07, uLightMix) + uSwoopU * 0.18;
 
     vec3 col = uBg;
     if (uLightMix < 0.5) {
-      col += coreCol * (coreAlpha * wCore) + uAccent * (midAlpha * wHalo);
+      col += uInk * (nucleusAlpha * wNucleus) + coreCol * (coreAlpha * wCore) + uAccent * (midAlpha * wHalo);
     } else {
-      col = mix(col, coreCol, clamp(coreAlpha * wCore * 0.45, 0.0, 1.0));
+      col = mix(col, coreCol, clamp((nucleusAlpha * wNucleus + coreAlpha * wCore) * 0.42, 0.0, 1.0));
       col = mix(col, uAccent, clamp(midAlpha * wHalo * 0.38, 0.0, 1.0));
     }
 
@@ -355,6 +428,7 @@ export const STAR_VERTEX_SHADER = `
 
   varying vec2 vQuad;
   varying float vAlpha;
+  varying float vLightMix;
   varying vec3 vColor;
 
   vec2 projectStar(float tVal, float camVal, float spinVal, out float depthOut, out float progressOut) {
@@ -401,9 +475,9 @@ export const STAR_VERTEX_SHADER = `
       return;
     }
 
-    float starSize = aParams.y * min(1.8, 1.6 / currDepth + 0.3);
-    float halfSize = max(0.65, starSize * 0.55);
-    float alpha = aParams.z * (0.75 + 0.25 * sin(uTime * 2.4 + aParams.w)) * min(1.0, currProg * 1.6);
+    float starSize = aParams.y * min(2.8, 2.3 / currDepth + 0.55);
+    float halfSize = max(1.5, starSize * 1.35);
+    float alpha = aParams.z * (0.82 + 0.18 * sin(uTime * 2.4 + aParams.w)) * min(1.0, currProg * 1.6);
 
     vec2 finalPx;
     if (uStreak > 0.5) {
@@ -432,6 +506,7 @@ export const STAR_VERTEX_SHADER = `
     gl_Position = vec4(ndc, 0.0, 1.0);
     vQuad = aQuad;
     vAlpha = alpha;
+    vLightMix = uLightMix;
     vColor = mix(aColorDark, aColorLight, uLightMix);
   }
 `;
@@ -440,17 +515,26 @@ export const STAR_FRAGMENT_SHADER = `
   uniform float uStreak;
   varying vec2 vQuad;
   varying float vAlpha;
+  varying float vLightMix;
   varying vec3 vColor;
 
   void main() {
     if (vAlpha <= 0.004) discard;
     float alpha = vAlpha;
+    vec3 col = vColor;
     if (uStreak > 0.5) {
-      float edge = 1.0 - smoothstep(0.55, 1.0, abs(vQuad.x));
+      float edge = 1.0 - smoothstep(0.45, 1.0, abs(vQuad.x));
       float tailFade = mix(1.0, 0.16, vQuad.y * 0.5 + 0.5);
       alpha *= edge * tailFade;
+    } else {
+      float r = length(vQuad);
+      if (r > 1.0) discard;
+      float halo = pow(max(0.0, 1.0 - r), 2.35) * 0.85;
+      float hotCore = smoothstep(0.38, 0.0, r);
+      alpha *= clamp(halo + hotCore * 0.95, 0.0, 1.0);
+      col = mix(col, vec3(1.0), hotCore * (1.0 - vLightMix) * 0.85);
     }
-    gl_FragColor = vec4(vColor, alpha);
+    gl_FragColor = vec4(col, alpha);
   }
 `;
 
@@ -819,8 +903,8 @@ export function create2DGalaxy(canvas, starBuffers) {
         continue;
       }
 
-      const size = s.sz2 * dpr * Math.min(1.8, 1.6 / depth + 0.3);
-      ctx.globalAlpha = s.al * (0.75 + 0.25 * Math.sin(t * 2.4 + s.ph)) * Math.min(1, p * 1.6);
+      const size = s.sz2 * dpr * Math.min(2.2, 1.9 / depth + 0.45);
+      ctx.globalAlpha = s.al * (0.82 + 0.18 * Math.sin(t * 2.4 + s.ph)) * Math.min(1, p * 1.6);
       const col = isLight ? s.lightCss : s.darkCss;
 
       if (isStreak && s.lv) {
@@ -832,7 +916,9 @@ export function create2DGalaxy(canvas, starBuffers) {
         ctx.stroke();
       } else {
         ctx.fillStyle = col;
-        ctx.fillRect(X - size / 2, Y - size / 2, size, size);
+        ctx.beginPath();
+        ctx.arc(X, Y, Math.max(0.9, size * 0.65), 0, Math.PI * 2);
+        ctx.fill();
       }
       s.lx = X;
       s.ly = Y;
