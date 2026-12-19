@@ -11,7 +11,7 @@ Personal portfolio for **Mukesh Joshi**, BCA (Hons) student and Software Develop
 ## Sections
 
 1. **Hero** — Interactive WebGL spiral, intro, and quick links to projects and résumé
-2. **Projects** — Case studies (`SmartATS`, `FlowStock`) with problem, solution, role, tech stack, demo, and code links
+2. **Projects** — Case studies (`FlowStock`, `MONVE`) with problem, solution, role, tech stack, demo, and code links
 3. **Skills** — Core technologies (`Python`, `FastAPI`, `PostgreSQL`, `React.js`, `JavaScript (ES6+)`, `HTML5`, `CSS`, `Tailwind CSS`, `Bootstrap`, `Git & GitHub`)
 4. **About** — Profile summary, key details, education, and Cisco Networking Academy certifications
 5. **Contact** — Email dispatch and GitHub/LinkedIn links

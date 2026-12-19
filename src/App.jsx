@@ -768,66 +768,6 @@ function Hero({ introStage = 'idle', introActive = false, paused = false }) {
 const PROJECTS = [
   {
     index: '01',
-    slug: 'smartats',
-    category: 'Resume Screening Web App',
-    name: 'SmartATS',
-    status: 'Completed',
-    screenshot: '/screenshots/smartats/workspace.webp',
-    screenshots: [
-      {
-        src: '/screenshots/smartats/workspace.webp',
-        thumb: '/screenshots/smartats/workspace-thumb.webp',
-        w: 1600,
-        h: 1000,
-        tw: 480,
-        th: 300,
-        label: 'Interactive Workspace',
-        caption: 'Interactive screening view with instant weights tuning and 4-pillar score breakdown.',
-      },
-      {
-        src: '/screenshots/smartats/leaderboard.webp',
-        thumb: '/screenshots/smartats/leaderboard-thumb.webp',
-        w: 1600,
-        h: 1244,
-        tw: 480,
-        th: 373,
-        label: 'Candidate Leaderboard',
-        caption: 'Recruiter Studio ranking table, hiring stage pipeline controls, and per-candidate score audit.',
-      },
-      {
-        src: '/screenshots/smartats/landing-hero.webp',
-        thumb: '/screenshots/smartats/landing-hero-thumb.webp',
-        w: 1600,
-        h: 1000,
-        tw: 480,
-        th: 300,
-        label: 'Landing Overview',
-        caption: 'Overview highlighting ranked shortlists, deterministic pillar weights, and PDF/Word parsing.',
-      },
-      {
-        src: '/screenshots/smartats/login.webp',
-        thumb: '/screenshots/smartats/login-thumb.webp',
-        w: 1600,
-        h: 1000,
-        tw: 480,
-        th: 300,
-        label: 'Recruiter Sign-In',
-        caption: 'JWT-authenticated recruiter authentication portal for workspace access.',
-      },
-    ],
-    // TODO: Add deployed live demo URL when hosted
-    liveUrl: '',
-    codeUrl: 'https://github.com/joshimukesh-15/SmartATS',
-    problem:
-      'Manual resume review against job descriptions is slow and inconsistent, and simple keyword searches miss skill overlap context.',
-    built:
-      'A FastAPI and React web app that extracts PDF resume text, compares candidate profiles against job descriptions using keyword matching and TF-IDF similarity, and displays matched vs. missing skills side by side.',
-    role:
-      'Solo developer — designed the backend endpoints, text extraction and matching pipeline, and the React comparison interface.',
-    tech: ['Python', 'FastAPI', 'React.js', 'Tailwind CSS'],
-  },
-  {
-    index: '02',
     slug: 'flowstock',
     category: 'Inventory & Order Management',
     name: 'FlowStock',
@@ -915,6 +855,106 @@ const PROJECTS = [
     role:
       'Solo developer — modelled the PostgreSQL schema, implemented backend API routes and role checks, and built the frontend views.',
     tech: ['Python', 'FastAPI', 'PostgreSQL', 'React.js', 'Tailwind CSS'],
+  },
+  {
+    index: '02',
+    slug: 'monve',
+    category: 'Full-Stack E-Commerce Platform',
+    name: 'MONVE',
+    status: 'Completed',
+    screenshot: '/screenshots/monve/home-light.webp',
+    screenshots: [
+      {
+        src: '/screenshots/monve/home-light.webp',
+        thumb: '/screenshots/monve/home-light-thumb.webp',
+        w: 1024,
+        h: 640,
+        tw: 480,
+        th: 300,
+        label: 'Storefront Home (Light)',
+        caption: 'Monochrome editorial landing page with synchronized 20-item archive rail and alabaster light theme.',
+      },
+      {
+        src: '/screenshots/monve/home-dark.webp',
+        thumb: '/screenshots/monve/home-dark-thumb.webp',
+        w: 1024,
+        h: 640,
+        tw: 480,
+        th: 300,
+        label: 'Storefront Home (Dark)',
+        caption: 'Zero-flash pure monochrome dark mode driven by CSS tokens and a synchronized in-place color morph.',
+      },
+      {
+        src: '/screenshots/monve/shop-audio-gaming-light.webp',
+        thumb: '/screenshots/monve/shop-audio-gaming-light-thumb.webp',
+        w: 1024,
+        h: 640,
+        tw: 480,
+        th: 300,
+        label: '5-Column Catalog Grid',
+        caption: 'Compact 5-column storefront showcasing Audio and Gaming lines with stock badges and density toggle.',
+      },
+      {
+        src: '/screenshots/monve/gaming-dark.webp',
+        thumb: '/screenshots/monve/gaming-dark-thumb.webp',
+        w: 1024,
+        h: 640,
+        tw: 480,
+        th: 300,
+        label: 'Gaming & Consoles',
+        caption: 'Department view with underline category tabs, live search, sort listbox, and URL-synced filters.',
+      },
+      {
+        src: '/screenshots/monve/pdp-ps5-pro-light.webp',
+        thumb: '/screenshots/monve/pdp-ps5-pro-light-thumb.webp',
+        w: 1024,
+        h: 640,
+        tw: 480,
+        th: 300,
+        label: 'Product Detail Page',
+        caption: 'Studio detail view with 1.5x zoom, pincode delivery ETA lookup, animated wishlist, and hardware specs.',
+      },
+      {
+        src: '/screenshots/monve/bag-drawer-light.webp',
+        thumb: '/screenshots/monve/bag-drawer-light-thumb.webp',
+        w: 1024,
+        h: 640,
+        tw: 480,
+        th: 300,
+        label: 'Animated Bag Drawer',
+        caption: 'Slide-over shopping bag drawer with monochrome empty-tote motion and quick department links.',
+      },
+      {
+        src: '/screenshots/monve/admin-dark.webp',
+        thumb: '/screenshots/monve/admin-dark-thumb.webp',
+        w: 1024,
+        h: 640,
+        tw: 480,
+        th: 300,
+        label: 'Admin Ops Dashboard',
+        caption: 'RBAC-protected operations console tracking live revenue by division, orders, inventory, and stock alerts.',
+      },
+      {
+        src: '/screenshots/monve/home-footer-light.webp',
+        thumb: '/screenshots/monve/home-footer-light-thumb.webp',
+        w: 1024,
+        h: 640,
+        tw: 480,
+        th: 300,
+        label: 'Newsletter & Footer',
+        caption: 'Home-only editorial newsletter signup and footer housing FAQ, Privacy Policy, and Terms links.',
+      },
+    ],
+    // TODO: Add deployed live demo URL when hosted
+    liveUrl: '',
+    codeUrl: 'https://github.com/joshimukesh-15/MONVE',
+    problem:
+      'Multi-category storefronts often suffer from slow catalog browsing, theme flicker, and checkout race conditions where concurrent orders oversell limited stock.',
+    built:
+      'A monochrome full-stack e-commerce monorepo pairing a React 19 and Tailwind CSS v4 storefront (20 products across Footwear, Apparel, Audio, and Gaming) with a zero-dependency Node.js REST API featuring HTTP-only cookie auth, RBAC, atomic checkout transactions, Idempotency-Key replay safety, TTL catalog caching, and HMAC-verified webhooks.',
+    role:
+      'Solo developer — designed the monochrome UI and motion system, built the REST API, concurrency-safe checkout engine, PostgreSQL schema, GitHub Actions CI, and 31 automated tests.',
+    tech: ['React.js', 'Node.js', 'PostgreSQL', 'Tailwind CSS', 'Redis'],
   },
 ];
 
@@ -1862,9 +1902,9 @@ function AboutSection() {
               <b>React</b>.
             </p>
             <p>
-              My recent projects include <b>SmartATS</b>, a resume screening and skill matching
-              app, and <b>FlowStock</b>, a multi-tenant inventory and order management
-              application.
+              My recent projects include <b>FlowStock</b>, a multi-tenant inventory and order
+              management application, and <b>MONVE</b>, a full-stack monochrome e-commerce
+              platform with atomic checkout transactions.
             </p>
             <div className="about-links">
               <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" className="text-link">
@@ -2605,7 +2645,7 @@ export default function App() {
     lastTriggerRef.current = null;
   }, [unlockBodyScroll]);
 
-  // Open project gallery on initial deep link (#projects/smartats or #projects/flowstock) & hashchange
+  // Open project gallery on initial deep link (#projects/flowstock or #projects/monve) & hashchange
   useEffect(() => {
     let timerId = 0;
 
