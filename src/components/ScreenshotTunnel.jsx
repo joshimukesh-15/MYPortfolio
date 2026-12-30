@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 
 const clamp = (val, min, max) => (val < min ? min : val > max ? max : val);
+const smoothstep = (edge0, edge1, x) => {
+  const t = clamp((x - edge0) / Math.max(edge1 - edge0, 1e-6), 0, 1);
+  return t * t * (3 - 2 * t);
+};
 const isPowerOf2 = (value) => (value & (value - 1)) === 0;
 
 // Shared decoded Image cache so Intro -> Hero transition displays screenshots instantly
@@ -40,58 +44,78 @@ function loadCachedImage(src, onLoad) {
   };
 }
 
-function createPerspective(fovRad, aspect, near, far) {
-  const f = 1.0 / Math.tan(fovRad * 0.5);
-  const nf = 1 / (near - far);
-  return new Float32Array([
-    f / aspect, 0, 0, 0,
-    0, f, 0, 0,
-    0, 0, (far + near) * nf, -1,
-    0, 0, 2 * far * near * nf, 0,
-  ]);
+// Concave IMAX tunnel curve parameters (matches Yohaku reference geometry):
+//   scale(t) = 1 + C2*t^2 + C4*t^4
+//   posX(t)  = t * (1 + (C2/3)*t^2 + (C4/5)*t^4)   [exact integral -> uniform gaps!]
+const CURVE_C2 = 0.85;
+const CURVE_C4 = 5.4;
+const W_OVER_H = 1.56;
+const GAP_FRAC = 0.075;
+
+function evalCurveScale(t) {
+  const t2 = t * t;
+  return 1.0 + CURVE_C2 * t2 + CURVE_C4 * t2 * t2;
 }
 
-function createView(camY) {
-  return new Float32Array([
-    1, 0, 0, 0,
-    0, 1, 0, 0,
-    0, 0, 1, 0,
-    0, -camY, 0, 1,
-  ]);
+function evalCurvePosX(t) {
+  const t2 = t * t;
+  return t * (1.0 + (CURVE_C2 / 3.0) * t2 + (CURVE_C4 / 5.0) * t2 * t2);
 }
 
-function getCameraConfig(mode, width, height) {
-  const aspect = width / Math.max(height, 1);
+function getLayoutConfig(mode, width, height) {
+  // Responsive center card height & density so 9-12 cards curve dramatically on desktop
+  // and 5-6 cards sweep gracefully on mobile without clipping hero buttons.
+  const isMobile = width < 640;
+  const isTablet = width >= 640 && width < 1024;
+  const isShort = height < 620;
 
   if (mode === 'hero') {
-    // Strip mode: cards centered cleanly inside strip height with a gentle concave curve
-    if (width < 560) {
-      return { fovDeg: 15.5, camY: 0.08, cardCenterY: 0.02, aspect };
+    if (isMobile) {
+      return {
+        h0: clamp(height * 0.068, 42, 54),
+        kRef: 3.1,
+        horizonY: 0.77,
+        blurStart: 0.50,
+      };
     }
-    if (width < 920) {
-      return { fovDeg: 12.6, camY: 0.07, cardCenterY: 0.02, aspect };
+    if (isTablet) {
+      return {
+        h0: clamp(height * 0.068, 48, 58),
+        kRef: 4.3,
+        horizonY: 0.74,
+        blurStart: 0.58,
+      };
     }
-    return { fovDeg: 10.6, camY: 0.06, cardCenterY: 0.02, aspect };
+    return {
+      h0: clamp(height * (isShort ? 0.068 : 0.066), 48, 66),
+      kRef: clamp(width / 252, 4.7, 5.8),
+      horizonY: isShort ? 0.76 : 0.735,
+      blurStart: 0.62,
+    };
   }
 
-  // Full-viewport intro mode: arc positioned cleanly beneath headline
-  if (aspect < 0.72) {
-    return { fovDeg: 64, camY: 0.96, cardCenterY: -0.62, aspect };
+  // Full-viewport intro mode (slightly lower & wider sweep)
+  if (isMobile) {
+    return {
+      h0: clamp(height * 0.074, 46, 60),
+      kRef: 3.0,
+      horizonY: 0.72,
+      blurStart: 0.48,
+    };
   }
-  if (aspect < 1.05) {
-    return { fovDeg: 56, camY: 0.82, cardCenterY: -0.58, aspect };
-  }
-  if (height < 580) {
-    return { fovDeg: 48, camY: 0.76, cardCenterY: -0.56, aspect };
-  }
-  return { fovDeg: 45, camY: 0.66, cardCenterY: -0.46, aspect };
+  return {
+    h0: clamp(height * 0.072, 54, 74),
+    kRef: clamp(width / 248, 4.6, 5.9),
+    horizonY: 0.70,
+    blurStart: 0.60,
+  };
 }
 
-function normalizeAngle(a) {
-  let r = a % (Math.PI * 2);
-  if (r > Math.PI) r -= Math.PI * 2;
-  if (r < -Math.PI) r += Math.PI * 2;
-  return r;
+function wrapSlotOffset(delta, count) {
+  let d = delta % count;
+  if (d > count * 0.5) d -= count;
+  if (d < -count * 0.5) d += count;
+  return d;
 }
 
 function drawRoundedRectPath(ctx, x, y, w, h, r) {
@@ -131,8 +155,8 @@ function buildPlaceholderCanvas(item, isDark) {
 }
 
 function buildCardImageCanvas(img, isDark) {
-  // Power-of-two (512x512) texture guarantees WebGL1 mipmap completeness.
-  // The 16:10 curved quad restores the true screenshot aspect ratio cleanly.
+  // Power-of-two (512x512) texture for WebGL1 mipmap completeness.
+  // The curved 16:10 quad restores true screenshot proportions seamlessly.
   const w = 512;
   const h = 512;
   const targetRatio = 1.6;
@@ -165,7 +189,7 @@ function buildCardImageCanvas(img, isDark) {
 
 function buildRingSlots(items) {
   if (!items || !items.length) return [];
-  // Double unique items symmetrically so duplicates sit 180° apart (never both in view)
+  // Double unique items symmetrically so identical screenshots sit 180° apart
   const targetSlots = items.length <= 16 ? items.length * 2 : items.length;
   return Array.from({ length: targetSlots }, (_, idx) => items[idx % items.length]);
 }
@@ -178,7 +202,7 @@ export default function ScreenshotTunnel({
   exiting = false,
   interactive = true,
   initialVelocity = 0,
-  autoDriftSlotsPerSec = 0.28,
+  autoDriftSlotsPerSec = 0.38,
   motionStateRef = null,
   onSelectItem,
   onReadyProgress,
@@ -225,43 +249,31 @@ export default function ScreenshotTunnel({
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    // 16:10 curved quads sized cleanly around a full cylindrical ring
-    const CARD_W = 1.44;
-    const CARD_H = 0.90;
-    const GAP_RATIO = 0.095;
-    const STEP_ANGLE = (Math.PI * 2) / count;
-    const RADIUS = (CARD_W * (1 + GAP_RATIO)) / STEP_ANGLE;
-    const AUTO_DRIFT = reducedMotion ? 0 : autoDriftSlotsPerSec * STEP_ANGLE;
-
     let disposed = false;
     let rafId = 0;
     let inViewport = true;
     let enterProgress = mode === 'intro' ? 0 : 0.35;
-    let rotation = mode === 'hero' ? STEP_ANGLE * 1.4 : 0;
-    let velocity = reducedMotion ? 0 : initialVelocity;
+
+    // Track scroll position in "slot units" so physics matches video feel precisely
+    let scrollSlots = mode === 'hero' ? 1.2 : 0.0;
+    // Note: in video, cards drift smoothly LEFT -> RIGHT (+scrollSlots)
+    const AUTO_DRIFT = reducedMotion ? 0 : autoDriftSlotsPerSec;
+    let velocitySlots = reducedMotion ? 0 : initialVelocity;
     let isDragging = false;
     let lastX = 0;
     let lastMs = 0;
     let dragDist = 0;
     let hoveredIdx = -1;
-    let lastExitBoostApplied = 0;
 
     let viewWidth = Math.max(1, wrap.clientWidth || window.innerWidth);
     let viewHeight = Math.max(1, wrap.clientHeight || window.innerHeight);
-    let currentCam = getCameraConfig(mode, viewWidth, viewHeight);
-    let projMat = createPerspective(
-      (currentCam.fovDeg * Math.PI) / 180,
-      currentCam.aspect,
-      0.1,
-      48
-    );
-    let viewMat = createView(currentCam.camY);
-
+    let layout = getLayoutConfig(mode, viewWidth, viewHeight);
     let isDark = document.documentElement.getAttribute('data-theme') === 'dark';
 
     const loadedImages = new Array(items.length).fill(null);
     const cardCanvases = items.map((item) => buildPlaceholderCanvas(item, isDark));
 
+    // WebGL1 state
     let useWebGL = false;
     let gl = null;
     let program = null;
@@ -271,20 +283,23 @@ export default function ScreenshotTunnel({
     let ibo = null;
     let indexCount = 0;
     let textures = [];
-    let aPosLoc = -1;
     let aUvLoc = -1;
-    let uProjLoc = null;
-    let uViewLoc = null;
-    let uAngleLoc = null;
-    let uTexLoc = null;
+    let uSlotOffsetLoc = null;
+    let uHalfSlotWLoc = null;
+    let uKRefLoc = null;
+    let uViewSizeLoc = null;
+    let uH0Loc = null;
+    let uSlotPxLoc = null;
+    let uHorizonYLoc = null;
+    let uDropPxLoc = null;
     let uHoverLoc = null;
-    let uViewportHLoc = null;
-    let uProjYScaleLoc = null;
-    let uVelKickLoc = null;
-    let uGlobalAlphaLoc = null;
-    let uRimStrengthLoc = null;
-    let uCardOffsetYLoc = null;
+    let uTexLoc = null;
+    let uAlphaLoc = null;
+    let uBlurExtraLoc = null;
+    let uBlurStartLoc = null;
+    let uIsEchoLoc = null;
     let uIsDarkLoc = null;
+    let uRimStrengthLoc = null;
     let anisoExt = null;
     let maxAniso = 0;
     let ctx2d = null;
@@ -350,49 +365,59 @@ export default function ScreenshotTunnel({
           });
         if (!gl) return false;
 
+        // Per-vertex concave IMAX bowl projection (exact integral of scale(t) -> zero sawtooth gaps!)
         const vsSource = `
-          attribute vec3 aPos;
           attribute vec2 aUv;
-          uniform mat4 uProj;
-          uniform mat4 uView;
-          uniform float uAngle;
+          uniform float uSlotOffset;
+          uniform float uHalfSlotW;
+          uniform float uKRef;
+          uniform vec2 uViewSize;
+          uniform float uH0;
+          uniform float uSlotPx;
+          uniform float uHorizonY;
+          uniform float uDropPx;
           uniform float uHover;
-          uniform float uCardOffsetY;
-          uniform float uViewportH;
-          uniform float uProjYScale;
           varying vec2 vUv;
-          varying float vPixelH;
           varying float vNdcX;
+          varying float vCardH;
 
           void main() {
-            float c = cos(uAngle);
-            float s = sin(uAngle);
-            vec3 pos = aPos;
-            pos.y += uCardOffsetY + uHover * 0.065;
-            vec3 world = vec3(
-              pos.x * c + pos.z * s,
-              pos.y,
-              -pos.x * s + pos.z * c
-            );
-            vec4 clip = uProj * uView * vec4(world, 1.0);
-            vNdcX = clip.x / max(clip.w, 0.0001);
-            vPixelH = (${CARD_H.toFixed(3)} * uProjYScale * 0.5 * uViewportH) / max(clip.w, 0.2);
+            float slot = uSlotOffset + (aUv.x - 0.5) * 2.0 * uHalfSlotW;
+            float t = slot / uKRef;
+            float t2 = t * t;
+            float sc = 1.0 + ${CURVE_C2.toFixed(2)} * t2 + ${CURVE_C4.toFixed(2)} * t2 * t2;
+            float posXNorm = t * (1.0 + (${(CURVE_C2 / 3.0).toFixed(4)}) * t2 + (${(CURVE_C4 / 5.0).toFixed(4)}) * t2 * t2);
+
+            float xPx = uViewSize.x * 0.5 + posXNorm * (uSlotPx * uKRef);
+            float cardH = uH0 * sc;
+            float yCenterPx = uViewSize.y * uHorizonY + uDropPx - uHover * min(16.0, cardH * 0.14);
+            float yPx = yCenterPx + (aUv.y - 0.5) * cardH;
+
+            float ndcX = (xPx / max(uViewSize.x, 1.0)) * 2.0 - 1.0;
+            float ndcY = 1.0 - (yPx / max(uViewSize.y, 1.0)) * 2.0;
+
             vUv = aUv;
-            gl_Position = clip;
+            vNdcX = ndcX;
+            vCardH = cardH;
+            gl_Position = vec4(ndcX, ndcY, 0.0, 1.0);
           }
         `;
 
+        // Silky pure-horizontal directional speed blur (zero magenta/purple chromatic artifacts!)
+        // Combined with multi-pass stepped card echo ghosts rendered behind wing cards.
         const fsSource = `
           precision highp float;
           uniform sampler2D uTex;
           uniform float uHover;
-          uniform float uVelKick;
-          uniform float uGlobalAlpha;
-          uniform float uRimStrength;
+          uniform float uAlpha;
+          uniform float uBlurExtra;
+          uniform float uBlurStart;
+          uniform float uIsEcho;
           uniform float uIsDark;
+          uniform float uRimStrength;
           varying vec2 vUv;
-          varying float vPixelH;
           varying float vNdcX;
+          varying float vCardH;
 
           float sdRoundedBox(vec2 p, vec2 b, float r) {
             vec2 q = abs(p) - b + vec2(r);
@@ -401,55 +426,50 @@ export default function ScreenshotTunnel({
 
           void main() {
             float absX = abs(vNdcX);
-            float edgeMask = smoothstep(0.54, 1.0, absX);
-            float edgeBlur = pow(edgeMask, 1.5);
+            // Smooth ramp: center ~62% stays razor sharp, outer wing dissolves horizontally
+            float edgeMask = smoothstep(uBlurStart, 1.04, absX);
+            float wingBlur = edgeMask * edgeMask * 0.135;
+            float blurSpan = min(wingBlur + uBlurExtra, 0.26);
 
-            float sampleInwardDir = (vNdcX >= 0.0) ? -1.0 : 1.0;
-            float blurSpan = min(0.24 * edgeBlur + uVelKick * 0.16 * (0.28 + edgeMask * 0.72), 0.36);
-
-            vec2 uvClamped = clamp(vUv, 0.004, 0.996);
+            vec2 uvClamped = clamp(vUv, 0.003, 0.997);
             vec3 color = texture2D(uTex, uvClamped).rgb;
 
-            if (blurSpan > 0.001) {
-              vec3 accum = color * 0.44;
-              float totalW = 0.44;
-
-              for (int i = 1; i <= 14; i++) {
-                float fi = float(i) / 14.0;
-                float stepWeight = 0.24 + 0.12 * step(0.5, fract(float(i) * 0.5));
-                float w = exp(-fi * 1.92) * stepWeight;
-                float uTap = clamp(vUv.x + sampleInwardDir * blurSpan * fi, 0.004, 0.996);
-                accum += texture2D(uTex, vec2(uTap, uvClamped.y)).rgb * w;
-                totalW += w;
+            if (blurSpan > 0.0015) {
+              // Symmetric 22-tap smooth Gaussian horizontal blur strictly along u (zero vertical blur!)
+              float w0 = 1.0;
+              vec3 accum = color * w0;
+              float totalW = w0;
+              for (int i = 1; i <= 11; i++) {
+                float fi = float(i) / 11.0;
+                float w = exp(-fi * fi * 2.65);
+                float off = blurSpan * fi;
+                accum += texture2D(uTex, vec2(clamp(vUv.x + off, 0.003, 0.997), uvClamped.y)).rgb * w;
+                accum += texture2D(uTex, vec2(clamp(vUv.x - off, 0.003, 0.997), uvClamped.y)).rgb * w;
+                totalW += 2.0 * w;
               }
               color = accum / max(totalW, 0.001);
-
-              float chroma = clamp(blurSpan * 0.025, 0.0, 0.007);
-              if (chroma > 0.0005) {
-                float rCh = texture2D(uTex, vec2(clamp(vUv.x + sampleInwardDir * chroma, 0.004, 0.996), uvClamped.y)).r;
-                float bCh = texture2D(uTex, vec2(clamp(vUv.x - sampleInwardDir * chroma, 0.004, 0.996), uvClamped.y)).b;
-                color.r = mix(color.r, rCh, edgeMask * 0.36);
-                color.b = mix(color.b, bCh, edgeMask * 0.36);
-              }
             }
 
-            color = mix(color, color * 1.04 + vec3(0.014), uHover);
+            // Subtle hover brighten
+            color = mix(color, color * 1.04 + vec3(0.014), uHover * (1.0 - uIsEcho));
 
-            // Aspect-aware rounded-rect SDF alpha mask for 16:10 frames
+            // Aspect-aware rounded-rect SDF alpha mask (clean rounded corners on primary & echo cards)
             vec2 p = vUv - 0.5;
-            vec2 pAspect = vec2(p.x * 1.6, p.y);
-            float d = sdRoundedBox(pAspect, vec2(0.788, 0.492), 0.044);
-            float aa = clamp(1.4 / max(vPixelH, 24.0), 0.0025, 0.022);
-            float alpha = 1.0 - smoothstep(-aa, aa, d);
-            if (alpha < 0.004) discard;
+            vec2 pAspect = vec2(p.x * ${W_OVER_H.toFixed(2)}, p.y);
+            float d = sdRoundedBox(pAspect, vec2(${(W_OVER_H * 0.5 - 0.012).toFixed(3)}, 0.488), 0.046);
+            float aa = clamp(1.35 / max(vCardH, 24.0), 0.003, 0.028);
+            float maskAlpha = 1.0 - smoothstep(-aa, aa, d);
+            if (maskAlpha < 0.004) discard;
 
+            // Hairline border rim (disabled on echo layers so silhouettes stack softly like camera pan)
             float rimMask = smoothstep(-0.022, -0.004, d) * (1.0 - smoothstep(-0.004, aa, d));
-            vec3 rimColor = mix(vec3(0.06, 0.06, 0.08), vec3(0.95, 0.95, 0.98), uIsDark);
+            vec3 rimColor = mix(vec3(0.07, 0.07, 0.09), vec3(0.95, 0.95, 0.98), uIsDark);
             vec3 hoverRim = vec3(0.176, 0.506, 1.0);
-            color = mix(color, mix(rimColor, hoverRim, uHover * 0.85), rimMask * mix(uRimStrength, 0.85, uHover));
+            float rimFactor = mix(uRimStrength, 0.9, uHover) * (1.0 - uIsEcho * 0.72);
+            color = mix(color, mix(rimColor, hoverRim, uHover * 0.88), rimMask * rimFactor);
 
-            float wingFade = 1.0 - smoothstep(0.94, 1.24, absX) * 0.46;
-            float finalAlpha = alpha * uGlobalAlpha * wingFade;
+            // Soft feather only very slightly beyond edge so echo ghosts melt naturally past viewport
+            float finalAlpha = maskAlpha * uAlpha;
             if (finalAlpha < 0.004) discard;
 
             gl_FragColor = vec4(color * finalAlpha, finalAlpha);
@@ -466,34 +486,35 @@ export default function ScreenshotTunnel({
           throw new Error(gl.getProgramInfoLog(program) || 'Program link failed');
         }
 
-        aPosLoc = gl.getAttribLocation(program, 'aPos');
         aUvLoc = gl.getAttribLocation(program, 'aUv');
-        uProjLoc = gl.getUniformLocation(program, 'uProj');
-        uViewLoc = gl.getUniformLocation(program, 'uView');
-        uAngleLoc = gl.getUniformLocation(program, 'uAngle');
-        uTexLoc = gl.getUniformLocation(program, 'uTex');
+        uSlotOffsetLoc = gl.getUniformLocation(program, 'uSlotOffset');
+        uHalfSlotWLoc = gl.getUniformLocation(program, 'uHalfSlotW');
+        uKRefLoc = gl.getUniformLocation(program, 'uKRef');
+        uViewSizeLoc = gl.getUniformLocation(program, 'uViewSize');
+        uH0Loc = gl.getUniformLocation(program, 'uH0');
+        uSlotPxLoc = gl.getUniformLocation(program, 'uSlotPx');
+        uHorizonYLoc = gl.getUniformLocation(program, 'uHorizonY');
+        uDropPxLoc = gl.getUniformLocation(program, 'uDropPx');
         uHoverLoc = gl.getUniformLocation(program, 'uHover');
-        uViewportHLoc = gl.getUniformLocation(program, 'uViewportH');
-        uProjYScaleLoc = gl.getUniformLocation(program, 'uProjYScale');
-        uVelKickLoc = gl.getUniformLocation(program, 'uVelKick');
-        uGlobalAlphaLoc = gl.getUniformLocation(program, 'uGlobalAlpha');
-        uRimStrengthLoc = gl.getUniformLocation(program, 'uRimStrength');
-        uCardOffsetYLoc = gl.getUniformLocation(program, 'uCardOffsetY');
+        uTexLoc = gl.getUniformLocation(program, 'uTex');
+        uAlphaLoc = gl.getUniformLocation(program, 'uAlpha');
+        uBlurExtraLoc = gl.getUniformLocation(program, 'uBlurExtra');
+        uBlurStartLoc = gl.getUniformLocation(program, 'uBlurStart');
+        uIsEchoLoc = gl.getUniformLocation(program, 'uIsEcho');
         uIsDarkLoc = gl.getUniformLocation(program, 'uIsDark');
+        uRimStrengthLoc = gl.getUniformLocation(program, 'uRimStrength');
 
-        const SEG_X = 40;
-        const SEG_Y = 6;
-        const halfArc = (CARD_W / RADIUS) * 0.5;
+        // Finely subdivided quad in UV space so curved top & bottom edges stay razor-smooth
+        const SEG_X = 28;
+        const SEG_Y = 2;
         const verts = [];
         const indices = [];
 
         for (let iy = 0; iy <= SEG_Y; iy++) {
           const v = iy / SEG_Y;
-          const y = (0.5 - v) * CARD_H;
           for (let ix = 0; ix <= SEG_X; ix++) {
             const u = ix / SEG_X;
-            const theta = (u - 0.5) * 2.0 * halfArc;
-            verts.push(Math.sin(theta) * RADIUS, y, -Math.cos(theta) * RADIUS, u, v);
+            verts.push(u, v);
           }
         }
 
@@ -544,122 +565,182 @@ export default function ScreenshotTunnel({
       ctx2d = canvas.getContext('2d');
     }
 
-    const orderIndices = Array.from({ length: count }, (_, i) => i);
+    const computeCardMetrics = (slotOffset) => {
+      const { h0, kRef, horizonY } = layout;
+      const w0 = h0 * W_OVER_H;
+      const slotPx = w0 * (1 + GAP_FRAC);
+      const halfSlotW = 0.5 / (1 + GAP_FRAC);
+      const t = slotOffset / kRef;
+      const posXNorm = evalCurvePosX(t);
+      const xCenterPx = viewWidth * 0.5 + posXNorm * (slotPx * kRef);
+      const ndcX = (xCenterPx / Math.max(viewWidth, 1)) * 2 - 1;
+      const tIn = (slotOffset - halfSlotW) / kRef;
+      const tOut = (slotOffset + halfSlotW) / kRef;
+      const x0 = viewWidth * 0.5 + evalCurvePosX(tIn) * (slotPx * kRef);
+      const x1 = viewWidth * 0.5 + evalCurvePosX(tOut) * (slotPx * kRef);
+      const hIn = h0 * evalCurveScale(tIn);
+      const hOut = h0 * evalCurveScale(tOut);
+      const maxH = Math.max(hIn, hOut);
+      const cy = viewHeight * horizonY;
+      return { x0, x1, y0: cy - maxH * 0.5, y1: cy + maxH * 0.5, ndcX, maxH, slotPx, halfSlotW };
+    };
 
     const drawFrame = (dt) => {
-      enterProgress = reducedMotion ? 1 : Math.min(1, enterProgress + dt / (mode === 'intro' ? 0.42 : 0.65));
+      enterProgress = reducedMotion
+        ? 1
+        : Math.min(1, enterProgress + dt / (mode === 'intro' ? 0.38 : 0.55));
       const enterEase = 1 - Math.pow(1 - enterProgress, 3);
 
-      const mState = motionStateRef?.current || { boost: 0, dropY: 0, alpha: 1, velOverride: null };
-      if (mState.boost > lastExitBoostApplied) {
-        velocity += mState.boost - lastExitBoostApplied;
-        lastExitBoostApplied = mState.boost;
-      }
-
+      const mState = motionStateRef?.current || { alpha: 1, dropY: 0, velOverride: null };
       const drift = !exitingRef.current && !isDragging && hoveredIdx < 0 ? AUTO_DRIFT : 0;
+
       if (!isDragging) {
         if (typeof mState.velOverride === 'number' && !reducedMotion) {
-          rotation += mState.velOverride * dt;
-          velocity = mState.velOverride;
+          scrollSlots += mState.velOverride * dt;
+          velocitySlots = mState.velOverride;
         } else {
-          rotation += (velocity + drift) * dt;
-          const damping = mode === 'intro' ? 1.15 : 2.9;
-          velocity *= Math.exp(-damping * dt);
-          if (Math.abs(velocity) < 0.0005) velocity = 0;
+          scrollSlots += (velocitySlots + drift) * dt;
+          velocitySlots *= Math.exp(-3.1 * dt);
+          if (Math.abs(velocitySlots) < 0.002) velocitySlots = 0;
         }
       }
 
-      const velKick = clamp((Math.abs(velocity) - 0.12) * 0.52, 0, 1.0);
       const globalAlpha = enterEase * clamp(mState.alpha ?? 1, 0, 1);
-      const introDrop = mode === 'intro' ? -(1 - enterEase) * 0.14 : 0;
-      const cardOffsetY = currentCam.cardCenterY + introDrop + (mState.dropY || 0);
+      const dropPx = (mode === 'intro' ? (1 - enterEase) * 28 : (1 - enterEase) * 16) + (mState.dropY || 0) * -180;
+      const speedKick = clamp((Math.abs(velocitySlots) - 0.55) * 0.22, 0, 1.0);
+
+      const { h0, kRef, horizonY, blurStart } = layout;
+      const w0 = h0 * W_OVER_H;
+      const slotPx = w0 * (1 + GAP_FRAC);
+      const halfSlotW = 0.5 / (1 + GAP_FRAC);
+
+      // Collect visible cards sorted outer -> center so inner/hovered cards layer cleanly
+      const visible = [];
+      for (let i = 0; i < count; i++) {
+        const offset = wrapSlotOffset(i + scrollSlots, count);
+        if (Math.abs(offset) > kRef * 1.18) continue;
+        const m = computeCardMetrics(offset);
+        if (m.x1 < -viewWidth * 0.32 || m.x0 > viewWidth * 1.32) continue;
+        visible.push({ i, offset, m });
+      }
+      visible.sort((a, b) => Math.abs(b.offset) - Math.abs(a.offset));
 
       if (useWebGL && gl) {
         gl.clearColor(0, 0, 0, 0);
-        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        gl.clear(gl.COLOR_BUFFER_BIT);
         gl.disable(gl.CULL_FACE);
-        gl.enable(gl.DEPTH_TEST);
-        gl.depthMask(false);
+        gl.disable(gl.DEPTH_TEST);
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
         gl.useProgram(program);
-        gl.uniformMatrix4fv(uProjLoc, false, projMat);
-        gl.uniformMatrix4fv(uViewLoc, false, viewMat);
-        gl.uniform1i(uTexLoc, 0);
-        gl.uniform1f(uViewportHLoc, canvas.height);
-        gl.uniform1f(uProjYScaleLoc, projMat[5]);
-        gl.uniform1f(uVelKickLoc, velKick);
-        gl.uniform1f(uGlobalAlphaLoc, globalAlpha);
-        gl.uniform1f(uRimStrengthLoc, isDark ? 0.28 : 0.18);
-        gl.uniform1f(uCardOffsetYLoc, cardOffsetY);
+        gl.uniform1f(uHalfSlotWLoc, halfSlotW);
+        gl.uniform1f(uKRefLoc, kRef);
+        gl.uniform2f(uViewSizeLoc, viewWidth, viewHeight);
+        gl.uniform1f(uH0Loc, h0);
+        gl.uniform1f(uSlotPxLoc, slotPx);
+        gl.uniform1f(uHorizonYLoc, horizonY);
+        gl.uniform1f(uDropPxLoc, dropPx);
+        gl.uniform1f(uBlurStartLoc, blurStart);
         gl.uniform1f(uIsDarkLoc, isDark ? 1.0 : 0.0);
+        gl.uniform1f(uRimStrengthLoc, isDark ? 0.24 : 0.16);
+        gl.uniform1i(uTexLoc, 0);
 
         gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-        gl.enableVertexAttribArray(aPosLoc);
-        gl.vertexAttribPointer(aPosLoc, 3, gl.FLOAT, false, 20, 0);
         gl.enableVertexAttribArray(aUvLoc);
-        gl.vertexAttribPointer(aUvLoc, 2, gl.FLOAT, false, 20, 12);
+        gl.vertexAttribPointer(aUvLoc, 2, gl.FLOAT, false, 8, 0);
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
 
-        orderIndices.sort(
-          (a, b) =>
-            Math.abs(normalizeAngle(b * STEP_ANGLE + rotation)) -
-            Math.abs(normalizeAngle(a * STEP_ANGLE + rotation))
-        );
+        // Pass 1: Stepped multi-card echo silhouettes extending OUTWARD behind outer wing cards
+        // (Matches the crisp camera-pan card trail edges in the Yohaku reference video!)
+        const echoCount = mode === 'intro' ? 9 : 8;
+        for (let k = 0; k < visible.length; k++) {
+          const { i, offset, m } = visible[k];
+          const absNdc = Math.abs(m.ndcX);
+          const edgeAmt = smoothstep(0.62, 0.98, absNdc);
+          if (edgeAmt < 0.03) continue;
 
-        for (let k = 0; k < count; k++) {
-          const i = orderIndices[k];
-          const angle = normalizeAngle(i * STEP_ANGLE + rotation);
-          if (Math.abs(angle) > 1.38) continue;
+          const dir = m.ndcX >= 0 ? 1 : -1;
+          const echoStep = (0.033 + speedKick * 0.036) * edgeAmt;
           const texIdx = i % items.length;
-          gl.uniform1f(uAngleLoc, angle);
-          gl.uniform1f(uHoverLoc, i === hoveredIdx ? 1.0 : 0.0);
           gl.activeTexture(gl.TEXTURE0);
           gl.bindTexture(gl.TEXTURE_2D, textures[texIdx]);
+          gl.uniform1f(uHoverLoc, 0.0);
+          gl.uniform1f(uIsEchoLoc, 1.0);
+
+          for (let s = echoCount; s >= 1; s--) {
+            const echoAlpha = Math.exp(-s * 0.36) * 0.68 * edgeAmt * globalAlpha;
+            if (echoAlpha < 0.012) continue;
+            const blurExtra = (0.022 + s * 0.014) * edgeAmt + speedKick * 0.05;
+            gl.uniform1f(uSlotOffsetLoc, offset + dir * s * echoStep);
+            gl.uniform1f(uAlphaLoc, echoAlpha);
+            gl.uniform1f(uBlurExtraLoc, blurExtra);
+            gl.drawElements(gl.TRIANGLES, indexCount, gl.UNSIGNED_SHORT, 0);
+          }
+        }
+
+        // Pass 2: Sharp primary curved cards on top (hovered card drawn last if any)
+        let hoveredEntry = null;
+        for (let k = 0; k < visible.length; k++) {
+          const entry = visible[k];
+          if (entry.i === hoveredIdx) {
+            hoveredEntry = entry;
+            continue;
+          }
+          const texIdx = entry.i % items.length;
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, textures[texIdx]);
+          gl.uniform1f(uSlotOffsetLoc, entry.offset);
+          gl.uniform1f(uHoverLoc, 0.0);
+          gl.uniform1f(uIsEchoLoc, 0.0);
+          gl.uniform1f(uAlphaLoc, globalAlpha);
+          gl.uniform1f(uBlurExtraLoc, speedKick * (0.04 + Math.abs(entry.m.ndcX) * 0.08));
+          gl.drawElements(gl.TRIANGLES, indexCount, gl.UNSIGNED_SHORT, 0);
+        }
+
+        if (hoveredEntry) {
+          const texIdx = hoveredEntry.i % items.length;
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, textures[texIdx]);
+          gl.uniform1f(uSlotOffsetLoc, hoveredEntry.offset);
+          gl.uniform1f(uHoverLoc, 1.0);
+          gl.uniform1f(uIsEchoLoc, 0.0);
+          gl.uniform1f(uAlphaLoc, globalAlpha);
+          gl.uniform1f(uBlurExtraLoc, 0.0);
           gl.drawElements(gl.TRIANGLES, indexCount, gl.UNSIGNED_SHORT, 0);
         }
       } else if (ctx2d) {
-        const w = canvas.width;
-        const h = canvas.height;
-        ctx2d.clearRect(0, 0, w, h);
-        const visible = [];
-        for (let i = 0; i < count; i++) {
-          const a = normalizeAngle(i * STEP_ANGLE + rotation);
-          if (Math.abs(a) < 1.32) visible.push({ i, a });
-        }
-        visible.sort((p, q) => Math.abs(q.a) - Math.abs(p.a));
-
-        visible.forEach(({ i, a }) => {
-          const ndcX = Math.sin(a) / 0.86;
-          const absX = Math.abs(ndcX);
-          const ch = mode === 'hero' ? h * 0.68 : h * 0.22;
-          const cw = ch * (CARD_W / CARD_H);
-          const x = w * 0.5 + Math.sin(a) * w * 0.58;
-          const baseY = mode === 'hero' ? h * 0.5 : h * 0.68;
-          const y = baseY - (i === hoveredIdx ? 10 : 0);
+        const dpr = canvas.width / Math.max(viewWidth, 1);
+        ctx2d.save();
+        ctx2d.scale(dpr, dpr);
+        ctx2d.clearRect(0, 0, viewWidth, viewHeight);
+        visible.forEach(({ i, offset, m }) => {
           const texIdx = i % items.length;
-
-          ctx2d.save();
-          ctx2d.globalAlpha = globalAlpha * (1 - Math.max(0, absX - 0.9) * 0.8);
-          if (absX > 0.54) {
-            const edgeZone = Math.min(1, (absX - 0.54) / 0.46);
-            const dir = ndcX >= 0 ? 1 : -1;
+          const cw = m.x1 - m.x0;
+          const ch = m.maxH;
+          const cy = viewHeight * horizonY + dropPx - (i === hoveredIdx ? 10 : 0);
+          const absNdc = Math.abs(m.ndcX);
+          const edgeAmt = smoothstep(0.56, 0.98, absNdc);
+          if (edgeAmt > 0.03) {
+            const dir = m.ndcX >= 0 ? 1 : -1;
             for (let s = 5; s >= 1; s--) {
               ctx2d.save();
-              ctx2d.globalAlpha = globalAlpha * (0.16 / s) * edgeZone;
-              const ox = x - dir * s * (12 * edgeZone);
-              drawRoundedRectPath(ctx2d, ox - cw * 0.5, y - ch * 0.5, cw, ch, 10);
+              ctx2d.globalAlpha = Math.exp(-s * 0.48) * 0.44 * edgeAmt * globalAlpha;
+              const ox = m.x0 + dir * s * 10 * edgeAmt;
+              drawRoundedRectPath(ctx2d, ox, cy - ch * 0.5, cw, ch, 10);
               ctx2d.clip();
-              ctx2d.drawImage(cardCanvases[texIdx], ox - cw * 0.5, y - ch * 0.5, cw, ch);
+              ctx2d.drawImage(cardCanvases[texIdx], ox, cy - ch * 0.5, cw, ch);
               ctx2d.restore();
             }
           }
-          drawRoundedRectPath(ctx2d, x - cw * 0.5, y - ch * 0.5, cw, ch, 10);
+          ctx2d.save();
+          ctx2d.globalAlpha = globalAlpha;
+          drawRoundedRectPath(ctx2d, m.x0, cy - ch * 0.5, cw, ch, 10);
           ctx2d.clip();
-          ctx2d.drawImage(cardCanvases[texIdx], x - cw * 0.5, y - ch * 0.5, cw, ch);
+          ctx2d.drawImage(cardCanvases[texIdx], m.x0, cy - ch * 0.5, cw, ch);
           ctx2d.restore();
         });
+        ctx2d.restore();
       }
     };
 
@@ -669,14 +750,7 @@ export default function ScreenshotTunnel({
       viewHeight = Math.max(1, wrap.clientHeight || window.innerHeight);
       canvas.width = Math.floor(viewWidth * dpr);
       canvas.height = Math.floor(viewHeight * dpr);
-      currentCam = getCameraConfig(mode, viewWidth, viewHeight);
-      projMat = createPerspective(
-        (currentCam.fovDeg * Math.PI) / 180,
-        currentCam.aspect,
-        0.1,
-        48
-      );
-      viewMat = createView(currentCam.camY);
+      layout = getLayoutConfig(mode, viewWidth, viewHeight);
       if (useWebGL && gl) {
         gl.viewport(0, 0, canvas.width, canvas.height);
       }
@@ -703,34 +777,24 @@ export default function ScreenshotTunnel({
     const pickCardAt = (clientX, clientY) => {
       const rect = canvas.getBoundingClientRect();
       if (!rect.width || !rect.height) return -1;
-      const localX = clientX - rect.left;
-      const localY = clientY - rect.top;
-      if (localX < 0 || localX > rect.width || localY < 0 || localY > rect.height) {
-        return -1;
-      }
+      const lx = clientX - rect.left;
+      const ly = clientY - rect.top;
+      if (lx < 0 || lx > rect.width || ly < 0 || ly > rect.height) return -1;
 
-      const ndcX = (localX / rect.width) * 2 - 1;
-      const ndcY = 1 - (localY / rect.height) * 2;
-      const fovTan = Math.tan((currentCam.fovDeg * Math.PI) / 360);
-      const viewAngle = Math.atan2(ndcX * fovTan * currentCam.aspect, 1.0);
-
-      if (mode === 'intro') {
-        const zDist = Math.max(1.0, RADIUS * Math.cos(viewAngle));
-        const centerNdcY = (currentCam.cardCenterY - currentCam.camY) / (zDist * fovTan);
-        if (ndcY > centerNdcY + 0.42 || ndcY < centerNdcY - 0.42) return -1;
-      } else if (ndcY > 0.96 || ndcY < -0.96) {
-        return -1;
-      }
-
+      const { kRef } = layout;
       let bestIdx = -1;
       let bestDist = Infinity;
+
       for (let i = 0; i < count; i++) {
-        const a = normalizeAngle(i * STEP_ANGLE + rotation);
-        if (Math.abs(a) > 1.25) continue;
-        const dist = Math.abs(a - viewAngle);
-        if (dist < STEP_ANGLE * 0.47 && dist < bestDist) {
-          bestDist = dist;
-          bestIdx = i;
+        const offset = wrapSlotOffset(i + scrollSlots, count);
+        if (Math.abs(offset) > kRef * 1.15) continue;
+        const m = computeCardMetrics(offset);
+        if (lx >= m.x0 && lx <= m.x1 && ly >= m.y0 && ly <= m.y1) {
+          const dist = Math.abs(lx - (m.x0 + m.x1) * 0.5);
+          if (dist < bestDist) {
+            bestDist = dist;
+            bestIdx = i;
+          }
         }
       }
       return bestIdx;
@@ -738,6 +802,10 @@ export default function ScreenshotTunnel({
 
     const onPointerDown = (e) => {
       if (!interactiveRef.current || exitingRef.current) return;
+      // Only grab when clicking inside the curved tunnel band itself
+      const hit = pickCardAt(e.clientX, e.clientY);
+      if (mode === 'hero' && hit < 0) return;
+
       isDragging = true;
       lastX = e.clientX;
       lastMs = performance.now();
@@ -757,9 +825,9 @@ export default function ScreenshotTunnel({
         lastX = e.clientX;
         lastMs = now;
         dragDist += Math.abs(dx);
-        const dAngle = -dx * 0.0026;
-        rotation += dAngle;
-        velocity = clamp((dAngle / dt) * 0.55, -2.8, 2.8);
+        const dSlots = dx / Math.max(120, layout.h0 * W_OVER_H * 1.5);
+        scrollSlots += dSlots;
+        velocitySlots = clamp((dSlots / dt) * 0.55, -7.5, 7.5);
         if (hoveredIdx >= 0) {
           hoveredIdx = -1;
           setHoveredItem(null);
@@ -810,13 +878,12 @@ export default function ScreenshotTunnel({
 
     const onWheel = (e) => {
       if (!interactiveRef.current || exitingRef.current) return;
-      // In hero mode, preserve vertical page scrolling — react only to horizontal gestures
       if (mode === 'hero') {
         if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
-        velocity = clamp(velocity + e.deltaX * 0.0014, -2.6, 2.6);
+        velocitySlots = clamp(velocitySlots - e.deltaX * 0.008, -7.0, 7.0);
       } else {
         const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-        velocity = clamp(velocity + delta * 0.0014, -2.8, 2.8);
+        velocitySlots = clamp(velocitySlots - delta * 0.008, -7.5, 7.5);
       }
     };
 

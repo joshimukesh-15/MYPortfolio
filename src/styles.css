@@ -921,9 +921,9 @@ body.menu-open .site-nav {
   z-index: 2;
   flex: 1 1 auto;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
-  padding: clamp(32px, 5.5vh, 64px) var(--gutter) clamp(12px, 2vh, 24px);
+  padding: clamp(44px, 7.2vh, 84px) var(--gutter) 0;
   pointer-events: none;
 }
 
@@ -1057,31 +1057,40 @@ body.menu-open .site-nav {
   touch-action: none;
 }
 
-/* Main Hero interactive screenshot tunnel strip */
-.hero-tunnel-band {
-  position: relative;
-  z-index: 3;
+/* Main Hero full-bleed concave IMAX screenshot tunnel layer */
+.hero-tunnel-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
   width: 100%;
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  padding-top: 4px;
+  height: 100%;
+  pointer-events: auto;
 }
 
 .hero-tunnel-stage {
   width: 100%;
-  height: clamp(168px, 26vh, 246px);
+  height: 100%;
 }
 
 .hero-tunnel-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 3;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 6px var(--gutter) 12px;
+  padding: 12px var(--gutter) 16px;
   font-size: 0.7rem;
   letter-spacing: 0.12em;
   color: var(--faint);
+  pointer-events: none;
+}
+
+.hero-tunnel-bar a {
+  pointer-events: auto;
 }
 
 .hero-tunnel-hint {
@@ -1098,22 +1107,28 @@ body.menu-open .site-nav {
   color: var(--accent-ink);
 }
 
-.hero.hero--intro-holding .hero-tunnel-band,
-html.intro-active .hero:not(.hero--intro-revealing) .hero-tunnel-band {
+.hero.hero--intro-holding .hero-tunnel-layer,
+html.intro-active .hero:not(.hero--intro-revealing) .hero-tunnel-layer,
+.hero.hero--intro-holding .hero-tunnel-bar,
+html.intro-active .hero:not(.hero--intro-revealing) .hero-tunnel-bar {
   opacity: 0;
   transform: translateY(18px);
 }
 
-.hero.hero--intro-revealing .hero-tunnel-band {
+.hero.hero--intro-revealing .hero-tunnel-layer,
+.hero.hero--intro-revealing .hero-tunnel-bar {
   opacity: 0;
   transform: translateY(18px);
   animation: intro-hero-rise 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.32s forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hero.hero--intro-holding .hero-tunnel-band,
-  html.intro-active .hero .hero-tunnel-band,
-  .hero.hero--intro-revealing .hero-tunnel-band {
+  .hero.hero--intro-holding .hero-tunnel-layer,
+  html.intro-active .hero .hero-tunnel-layer,
+  .hero.hero--intro-revealing .hero-tunnel-layer,
+  .hero.hero--intro-holding .hero-tunnel-bar,
+  html.intro-active .hero .hero-tunnel-bar,
+  .hero.hero--intro-revealing .hero-tunnel-bar {
     opacity: 1;
     transform: none;
     animation: none;
@@ -2168,16 +2183,12 @@ html.intro-active .hero:not(.hero--intro-revealing) .hero-tunnel-band {
   }
 
   .hero-stage {
-    padding-top: 52px;
-    padding-bottom: 18px;
-  }
-
-  .hero-tunnel-stage {
-    height: 172px;
+    padding-top: 66px;
+    padding-bottom: 0;
   }
 
   .hero-tunnel-bar {
-    padding: 4px var(--gutter) 12px;
+    padding: 8px var(--gutter) 12px;
     font-size: 0.64rem;
   }
 

@@ -769,29 +769,29 @@ function Hero({
         </div>
       </div>
 
-      <div className="hero-tunnel-band">
+      <div className="hero-tunnel-layer">
         <ScreenshotTunnel
           items={tunnelItems}
           mode="hero"
           active={introStage !== 'holding'}
           paused={paused || introStage === 'holding'}
           interactive={!introActive}
-          autoDriftSlotsPerSec={0.28}
+          autoDriftSlotsPerSec={0.44}
           onSelectItem={onSelectScreen}
           className="hero-tunnel-stage"
           ariaLabel="Interactive showcase of FlowStock and MONVE screenshots"
         />
+      </div>
 
-        <div className="hero-tunnel-bar hud-label">
-          <span className="hero-tunnel-hint">Drag to explore</span>
-          <a href="#projects" className="hero-scroll hud-label">
-            Scroll
-            <span aria-hidden="true">↓</span>
-          </a>
-          <a href="#projects" className="hero-tunnel-count">
-            {tunnelItems.length} screens
-          </a>
-        </div>
+      <div className="hero-tunnel-bar hud-label">
+        <span className="hero-tunnel-hint">Drag to explore</span>
+        <a href="#projects" className="hero-scroll hud-label">
+          Scroll
+          <span aria-hidden="true">↓</span>
+        </a>
+        <a href="#projects" className="hero-tunnel-count">
+          {tunnelItems.length} screens
+        </a>
       </div>
     </section>
   );

@@ -14,7 +14,7 @@ export default function IntroTunnel({
   onSelectProject,
 }) {
   const progressBarRef = useRef(null);
-  const motionStateRef = useRef({ boost: 0, dropY: 0, alpha: 1, velOverride: 2.35 });
+  const motionStateRef = useRef({ alpha: 1, dropY: 0, velOverride: 5.2 });
   const startExitRef = useRef(null);
   const onRevealRef = useRef(onReveal);
   const onFinishRef = useRef(onFinish);
@@ -50,7 +50,7 @@ export default function IntroTunnel({
       return undefined;
     }
 
-    motionStateRef.current = { boost: 0, dropY: 0, alpha: 1, velOverride: 2.35 };
+    motionStateRef.current = { alpha: 1, dropY: 0, velOverride: 5.2 };
 
     let disposed = false;
     let rafId = 0;
@@ -98,9 +98,9 @@ export default function IntroTunnel({
         const elapsed = (now - tStart) / 1000;
         const p = clamp01(elapsed / INTRO_SCROLL_DURATION);
 
-        // Smooth energetic rush that eases into a readable glide right before handoff
+        // Smooth energetic rush (slots/sec) easing cleanly right before handoff
         const easeOut = 1 - Math.pow(1 - p, 2.2);
-        motionStateRef.current.velOverride = 2.65 - easeOut * 1.45;
+        motionStateRef.current.velOverride = 5.2 - easeOut * 2.6;
         motionStateRef.current.alpha = 1;
         motionStateRef.current.dropY = 0;
 
@@ -117,7 +117,7 @@ export default function IntroTunnel({
         const u = clamp01(ts / duration);
 
         // Final forward momentum burst + clean fade straight into Hero
-        motionStateRef.current.velOverride = 1.2 + Math.sin(u * Math.PI * 0.5) * 1.5;
+        motionStateRef.current.velOverride = 2.6 + Math.sin(u * Math.PI * 0.5) * 3.2;
         motionStateRef.current.dropY = -0.22 * u * u;
         motionStateRef.current.alpha = 1 - Math.pow(clamp01(u / 0.78), 1.65);
 
@@ -173,7 +173,7 @@ export default function IntroTunnel({
         active={active}
         exiting={exiting}
         interactive={!exiting}
-        initialVelocity={2.65}
+        initialVelocity={5.2}
         autoDriftSlotsPerSec={0}
         motionStateRef={motionStateRef}
         onSelectItem={handleCardSelect}
