@@ -10,11 +10,11 @@ import {
   useTransform,
 } from 'motion/react';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
-import HeroGalaxy from './components/HeroGalaxy.jsx';
+import ScreenshotTunnel from './components/ScreenshotTunnel.jsx';
 import SectionHeader from './components/SectionHeader.jsx';
 import './styles.css';
 
-const IntroGalaxy = lazy(() => import('./components/IntroGalaxy.jsx'));
+const IntroTunnel = lazy(() => import('./components/IntroTunnel.jsx'));
 
 const BASE_URL = import.meta.env.BASE_URL || './';
 const EMAIL = 'joshimukesh2005@gmail.com';
@@ -661,7 +661,7 @@ function DockChrome() {
         </span>
       </a>
 
-      <nav className="side-nav" aria-label="Sections">
+      <nav className={`side-nav${activeId ? '' : ' is-hero-hidden'}`} aria-label="Sections">
         {DOCK_SECTIONS.map((item) => (
           <a
             key={item.id}
@@ -692,7 +692,14 @@ function DockChrome() {
 
 const WORDMARK = 'MUKESH JOSHI';
 
-function Hero({ introStage = 'idle', introActive = false, paused = false }) {
+function Hero({
+  introStage = 'idle',
+  introActive = false,
+  paused = false,
+  tunnelItems = [],
+  onSelectScreen,
+  onReplayIntro,
+}) {
   const introClass =
     introStage === 'holding'
       ? ' hero--intro-holding'
@@ -702,8 +709,17 @@ function Hero({ introStage = 'idle', introActive = false, paused = false }) {
 
   return (
     <section id="top" className={`hero${introClass}`}>
-      <HeroGalaxy active={!introActive} paused={paused} />
-      <div className="hero-scrim" aria-hidden="true" />
+      {!introActive && onReplayIntro ? (
+        <button
+          type="button"
+          className="intro-replay"
+          onClick={onReplayIntro}
+          aria-label="Replay landing intro animation"
+        >
+          <span aria-hidden="true">↻</span>
+          <span>Replay intro</span>
+        </button>
+      ) : null}
 
       <div className="hero-stage">
         <div className="hero-center">
@@ -751,11 +767,31 @@ function Hero({ introStage = 'idle', introActive = false, paused = false }) {
             </a>
           </div>
         </div>
+      </div>
 
-        <a href="#projects" className="hero-scroll hud-label">
-          Scroll
-          <span aria-hidden="true">↓</span>
-        </a>
+      <div className="hero-tunnel-band">
+        <ScreenshotTunnel
+          items={tunnelItems}
+          mode="hero"
+          active={introStage !== 'holding'}
+          paused={paused || introStage === 'holding'}
+          interactive={!introActive}
+          autoDriftSlotsPerSec={0.28}
+          onSelectItem={onSelectScreen}
+          className="hero-tunnel-stage"
+          ariaLabel="Interactive showcase of FlowStock and MONVE screenshots"
+        />
+
+        <div className="hero-tunnel-bar hud-label">
+          <span className="hero-tunnel-hint">Drag to explore</span>
+          <a href="#projects" className="hero-scroll hud-label">
+            Scroll
+            <span aria-hidden="true">↓</span>
+          </a>
+          <a href="#projects" className="hero-tunnel-count">
+            {tunnelItems.length} screens
+          </a>
+        </div>
       </div>
     </section>
   );
@@ -958,6 +994,32 @@ const PROJECTS = [
   },
 ];
 
+function buildIntroTunnelItems(projects) {
+  const maxLen = Math.max(0, ...projects.map((p) => (p.screenshots || []).length));
+  const items = [];
+  let seq = 1;
+  for (let i = 0; i < maxLen; i++) {
+    for (const project of projects) {
+      const shot = project.screenshots?.[i];
+      if (!shot) continue;
+      items.push({
+        id: `${project.slug}-${i}`,
+        project,
+        projectName: project.name,
+        screenIndex: i,
+        src: shot.thumb || shot.src,
+        label: shot.label,
+        category: project.category,
+        indexLabel: String(seq).padStart(2, '0'),
+      });
+      seq += 1;
+    }
+  }
+  return items;
+}
+
+const INTRO_TUNNEL_ITEMS = buildIntroTunnelItems(PROJECTS);
+
 function getDeepLinkProject(hash) {
   if (!hash) return null;
   const normalized = hash.replace(/^#\/?/, '').toLowerCase();
@@ -1022,11 +1084,15 @@ function ProjectGalleryDialog({ request, onClosed }) {
   const dragBackdropOpacity = useTransform(dragY, [0, 320], [1, 0]);
 
   useEffect(() => {
-    setActiveIndex(0);
+    const startIdx =
+      typeof request?.initialIndex === 'number' && request.initialIndex >= 0 && request.initialIndex < total
+        ? request.initialIndex
+        : 0;
+    setActiveIndex(startIdx);
     setNavDirection(0);
     setFailedSrcs(new Set());
     setFailedThumbs(new Set());
-  }, [request?.key]);
+  }, [request?.key, request?.initialIndex, total]);
 
   useEffect(() => {
     const mq = window.matchMedia('(max-width: 760px)');
@@ -2508,7 +2574,7 @@ export default function App() {
     }, 2800);
   }, [ensureAnimationsBooted]);
 
-  const handleIntroFinish = useCallback(() => {
+  const handleIntroFinish = useCallback((options) => {
     if (revealSettleTimerRef.current) {
       window.clearTimeout(revealSettleTimerRef.current);
       revealSettleTimerRef.current = null;
@@ -2518,10 +2584,12 @@ export default function App() {
     setIntroStage('idle');
     setIntroActive(false);
     setSmoothScrollPaused(false);
-    window.scrollTo({ top: 0, behavior: 'instant' });
-    window.requestAnimationFrame(() => {
-      window.dispatchEvent(new Event('scroll'));
-    });
+    if (!options?.skipScrollTop) {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      window.requestAnimationFrame(() => {
+        window.dispatchEvent(new Event('scroll'));
+      });
+    }
   }, [setSmoothScrollPaused]);
 
   const handleReplayIntro = useCallback(() => {
@@ -2622,7 +2690,7 @@ export default function App() {
   }, [unlockBodyScroll]);
 
   const handleOpenGallery = useCallback(
-    (project, triggerEl) => {
+    (project, triggerEl, initialIndex = 0) => {
       const resolvedTrigger =
         triggerEl ||
         document.querySelector(`[data-project-slug="${project.slug}"]`) ||
@@ -2630,9 +2698,33 @@ export default function App() {
       lastTriggerRef.current = resolvedTrigger;
       lockBodyScroll();
       trackAnalytics('gallery opened', { project: project.name });
-      setGalleryRequest({ project, triggerEl: resolvedTrigger, key: Date.now() });
+      setGalleryRequest({
+        project,
+        triggerEl: resolvedTrigger,
+        initialIndex,
+        key: Date.now(),
+      });
     },
     [lockBodyScroll]
+  );
+
+  const handleIntroSelectProject = useCallback(
+    (payload) => {
+      window.requestAnimationFrame(() => {
+        const projectsSection = document.getElementById('projects');
+        if (projectsSection) {
+          projectsSection.scrollIntoView({ behavior: payload?.project ? 'instant' : 'smooth' });
+        }
+        window.dispatchEvent(new Event('scroll'));
+        if (payload?.project) {
+          window.requestAnimationFrame(() => {
+            const triggerEl = document.querySelector(`[data-project-slug="${payload.project.slug}"]`);
+            handleOpenGallery(payload.project, triggerEl, payload.screenIndex || 0);
+          });
+        }
+      });
+    },
+    [handleOpenGallery]
   );
 
   const handleCloseGallery = useCallback(() => {
@@ -2712,6 +2804,13 @@ export default function App() {
               introStage={introStage}
               introActive={introActive}
               paused={isGalleryOpen || menuOpen}
+              tunnelItems={INTRO_TUNNEL_ITEMS}
+              onReplayIntro={handleReplayIntro}
+              onSelectScreen={(payload) => {
+                if (!payload?.project) return;
+                const triggerEl = document.querySelector(`[data-project-slug="${payload.project.slug}"]`);
+                handleOpenGallery(payload.project, triggerEl, payload.screenIndex || 0);
+              }}
             />
             <ProjectsSection onOpenGallery={handleOpenGallery} />
             <SkillsMarquee />
@@ -2725,27 +2824,15 @@ export default function App() {
           </div>
         </div>
 
-        {!introActive && !isGalleryOpen && !menuOpen ? (
-          <button
-            type="button"
-            className="intro-replay"
-            onClick={handleReplayIntro}
-            aria-label="Replay landing intro animation"
-          >
-            <span aria-hidden="true">↻</span>
-            <span>Replay intro</span>
-          </button>
-        ) : null}
-
         {introActive ? (
           <Suspense fallback={null}>
-            <IntroGalaxy
+            <IntroTunnel
               key={introRunId}
               active={introActive}
-              theme={theme}
-              onToggleTheme={toggleTheme}
+              items={INTRO_TUNNEL_ITEMS}
               onReveal={handleIntroReveal}
               onFinish={handleIntroFinish}
+              onSelectProject={handleIntroSelectProject}
             />
           </Suspense>
         ) : null}

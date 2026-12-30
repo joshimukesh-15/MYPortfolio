@@ -5,7 +5,7 @@ Personal portfolio for **Mukesh Joshi**, BCA (Hons) student and Software Develop
 ## Stack
 
 - **Framework:** React 19 + Vite
-- **Graphics & Motion:** Three.js (hero WebGL spiral canvas), GSAP ScrollTrigger + Lenis
+- **Graphics & Motion:** WebGL1 (curved 3D screenshot tunnel), Motion for React, GSAP ScrollTrigger + Lenis
 - **Design System:** Custom CSS implementing the ArtCraft editorial grid, square corners, warm parchment light mode, and dark mode
 
 ## Sections
