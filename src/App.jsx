@@ -10,6 +10,7 @@ import {
   useTransform,
 } from 'motion/react';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
+import GalleryWaveStage from './components/GalleryWaveStage.jsx';
 import ScreenshotTunnel from './components/ScreenshotTunnel.jsx';
 import SectionHeader from './components/SectionHeader.jsx';
 import './styles.css';
@@ -640,6 +641,13 @@ function DockChrome() {
     };
   }, [activeId]);
 
+  useLayoutEffect(() => {
+    document.body.classList.toggle('is-on-hero', !activeId);
+    return () => {
+      document.body.classList.remove('is-on-hero');
+    };
+  }, [activeId]);
+
   return (
     <>
       <a href="#top" className="dock-mark" aria-label="Mukesh Joshi, back to top">
@@ -1030,12 +1038,6 @@ function getDeepLinkProject(hash) {
 
 const GALLERY_SPRING = { type: 'spring', stiffness: 300, damping: 30 };
 
-const GALLERY_CHROME_EXIT = {
-  opacity: 0,
-  y: 6,
-  transition: { duration: 0.16, ease: [0.22, 1, 0.36, 1] },
-};
-
 const SLIDE_VARIANTS = {
   enter: (dir) => ({
     x: dir === 0 ? 0 : dir * 44,
@@ -1064,7 +1066,8 @@ function ProjectGalleryDialog({ request, onClosed }) {
   const [navDirection, setNavDirection] = useState(0);
   const [isAnimating, setIsAnimating] = useState(true);
   const [failedSrcs, setFailedSrcs] = useState(() => new Set());
-  const [failedThumbs, setFailedThumbs] = useState(() => new Set());
+  const [waveSupported, setWaveSupported] = useState(true);
+  const [waveReady, setWaveReady] = useState(false);
   const [isMobileViewport, setIsMobileViewport] = useState(() =>
     typeof window !== 'undefined' ? window.matchMedia('(max-width: 760px)').matches : false
   );
@@ -1091,7 +1094,8 @@ function ProjectGalleryDialog({ request, onClosed }) {
     setActiveIndex(startIdx);
     setNavDirection(0);
     setFailedSrcs(new Set());
-    setFailedThumbs(new Set());
+    setWaveSupported(true);
+    setWaveReady(false);
   }, [request?.key, request?.initialIndex, total]);
 
   useEffect(() => {
@@ -1424,71 +1428,90 @@ function ProjectGalleryDialog({ request, onClosed }) {
               exit={{ opacity: 0, transition: { duration: 0.16, ease: [0.22, 1, 0.36, 1] } }}
             />
 
-            <motion.div
-              className={`pg-frame${isAnimating ? ' is-animating' : ''}`}
-              layoutId={sharedLayoutId}
-              style={{ borderRadius: 'var(--radius-md)' }}
-              transition={GALLERY_SPRING}
-              onLayoutAnimationStart={() => setIsAnimating(true)}
-              onLayoutAnimationComplete={() => setIsAnimating(false)}
-              onPointerDown={handleFramePointerDown}
-              onPointerMove={handleFramePointerMove}
-              onPointerUp={handleFramePointerEnd}
-              onPointerCancel={() => { gestureRef.current = null; }}
-            >
+            <div className={`pg-stage-reel${waveSupported && waveReady ? ' has-wave' : ''}`}>
               <motion.div
-                className="pg-frame-content"
-                initial={activeIndex === 0 ? false : { opacity: 0, scale: 0.96 }}
-                animate={{ opacity: 1, scale: 1, transition: GALLERY_SPRING }}
-                exit={
-                  activeIndex === 0
-                    ? undefined
-                    : { opacity: 0, scale: 0.94, transition: { duration: 0.2, ease: [0.22, 1, 0.36, 1] } }
-                }
+                className={`pg-frame${isAnimating ? ' is-animating' : ''}${waveSupported && waveReady ? ' is-wave-hidden' : ''}`}
+                layoutId={sharedLayoutId}
+                style={{ borderRadius: 'var(--radius-md)' }}
+                transition={GALLERY_SPRING}
+                onLayoutAnimationStart={() => setIsAnimating(true)}
+                onLayoutAnimationComplete={() => setIsAnimating(false)}
+                onPointerDown={handleFramePointerDown}
+                onPointerMove={handleFramePointerMove}
+                onPointerUp={handleFramePointerEnd}
+                onPointerCancel={() => { gestureRef.current = null; }}
               >
-                <AnimatePresence initial={false} mode="popLayout" custom={navDirection}>
-                  {failedSrcs.has(current.src) ? (
-                    <motion.div
-                      key={`${current.src}-fallback`}
-                      custom={navDirection}
-                      variants={SLIDE_VARIANTS}
-                      initial="enter"
-                      animate="center"
-                      exit="exit"
-                      className="pg-img-fallback"
-                      role="img"
-                      aria-label={`${project.name} — ${current.label} preview unavailable`}
-                    >
-                      <span className="hud-label">Preview unavailable</span>
-                      <span>{project.name} — {current.label}</span>
-                    </motion.div>
-                  ) : (
-                    <motion.img
-                      key={current.src}
-                      custom={navDirection}
-                      variants={SLIDE_VARIANTS}
-                      initial="enter"
-                      animate="center"
-                      exit="exit"
-                      src={current.src}
-                      width={current.w || 1600}
-                      height={current.h || 1000}
-                      alt={`${project.name} — ${current.label}`}
-                      className="pg-image"
-                      decoding="async"
-                      draggable={false}
-                      onError={() =>
-                        setFailedSrcs((prev) => {
-                          const next = new Set(prev);
-                          next.add(current.src);
-                          return next;
-                        })
-                      }
-                    />
-                  )}
-                </AnimatePresence>
+                <motion.div
+                  className="pg-frame-content"
+                  initial={activeIndex === 0 ? false : { opacity: 0, scale: 0.96 }}
+                  animate={{ opacity: 1, scale: 1, transition: GALLERY_SPRING }}
+                  exit={
+                    activeIndex === 0
+                      ? undefined
+                      : { opacity: 0, scale: 0.94, transition: { duration: 0.2, ease: [0.22, 1, 0.36, 1] } }
+                  }
+                >
+                  <AnimatePresence initial={false} mode="popLayout" custom={navDirection}>
+                    {failedSrcs.has(current.src) ? (
+                      <motion.div
+                        key={`${current.src}-fallback`}
+                        custom={navDirection}
+                        variants={SLIDE_VARIANTS}
+                        initial="enter"
+                        animate="center"
+                        exit="exit"
+                        className="pg-img-fallback"
+                        role="img"
+                        aria-label={`${project.name} — ${current.label} preview unavailable`}
+                      >
+                        <span className="hud-label">Preview unavailable</span>
+                        <span>{project.name} — {current.label}</span>
+                      </motion.div>
+                    ) : (
+                      <motion.img
+                        key={current.src}
+                        custom={navDirection}
+                        variants={SLIDE_VARIANTS}
+                        initial="enter"
+                        animate="center"
+                        exit="exit"
+                        src={current.src}
+                        width={current.w || 1600}
+                        height={current.h || 1000}
+                        alt={`${project.name} — ${current.label}`}
+                        className="pg-image"
+                        decoding="async"
+                        draggable={false}
+                        onError={() =>
+                          setFailedSrcs((prev) => {
+                            const next = new Set(prev);
+                            next.add(current.src);
+                            return next;
+                          })
+                        }
+                      />
+                    )}
+                  </AnimatePresence>
+                </motion.div>
               </motion.div>
-            </motion.div>
+
+              {waveSupported && !failedSrcs.has(current.src) ? (
+                <GalleryWaveStage
+                  key={`${project.slug}-${request?.key}`}
+                  screens={screens}
+                  activeIndex={activeIndex}
+                  onChangeIndex={(nextIdx) => selectScreen(nextIdx)}
+                  onVerticalDragStart={(event) => {
+                    if (isMobileViewport && (!shellRef.current || shellRef.current.scrollTop <= 2)) {
+                      dragControls.start(event);
+                    }
+                  }}
+                  onReadyChange={(ready) => setWaveReady(ready)}
+                  onUnsupported={() => setWaveSupported(false)}
+                  className="pg-wave-overlay"
+                />
+              ) : null}
+            </div>
 
             <motion.figcaption
               className="pg-caption"
@@ -1502,69 +1525,6 @@ function ProjectGalleryDialog({ request, onClosed }) {
               <p className="pg-caption-text">{current.caption}</p>
             </motion.figcaption>
           </figure>
-
-          {total > 1 ? (
-            <motion.div
-              className="pg-thumbs"
-              role="group"
-              aria-label="All project screenshots"
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0, transition: { ...GALLERY_SPRING, delay: 0.11 } }}
-              exit={GALLERY_CHROME_EXIT}
-            >
-              {screens.map((item, i) => {
-                const isSelected = i === activeIndex;
-                const thumbSrc = item.thumb || item.src;
-                return (
-                  <motion.button
-                    key={item.src}
-                    type="button"
-                    className={`pg-thumb${isSelected ? ' is-active' : ''}`}
-                    whileTap={{ scale: 0.98 }}
-                    onClick={() => selectScreen(i)}
-                    aria-current={isSelected ? 'true' : undefined}
-                  >
-                    {isSelected ? (
-                      <motion.span
-                        layoutId="pg-thumb-indicator"
-                        className="pg-thumb-indicator"
-                        transition={GALLERY_SPRING}
-                        aria-hidden="true"
-                      />
-                    ) : null}
-                    <div className="pg-thumb-frame">
-                      {failedThumbs.has(thumbSrc) ? (
-                        <span className="pg-thumb-fallback hud-label" aria-hidden="true">
-                          {String(i + 1).padStart(2, '0')}
-                        </span>
-                      ) : (
-                        <img
-                          src={thumbSrc}
-                          width={item.tw || 480}
-                          height={item.th || 300}
-                          alt=""
-                          className="pg-thumb-img"
-                          loading="lazy"
-                          decoding="async"
-                          onError={() =>
-                            setFailedThumbs((prev) => {
-                              const next = new Set(prev);
-                              next.add(thumbSrc);
-                              return next;
-                            })
-                          }
-                        />
-                      )}
-                    </div>
-                    <span className="hud-label pg-thumb-label">
-                      <em>{String(i + 1).padStart(2, '0')}</em>
-                      <span className="pg-thumb-name">{item.label}</span>
-                    </span>
-                  </motion.button>
-                );
-              })}
-            </motion.div>
-          ) : null}
         </div>
       </motion.div>
     </div>

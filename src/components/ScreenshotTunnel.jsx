@@ -44,7 +44,7 @@ function loadCachedImage(src, onLoad) {
   };
 }
 
-// Concave IMAX tunnel curve parameters (matches Yohaku reference geometry):
+// Concave cylindrical tunnel curve parameters:
 //   scale(t) = 1 + C2*t^2 + C4*t^4
 //   posX(t)  = t * (1 + (C2/3)*t^2 + (C4/5)*t^4)   [exact integral -> uniform gaps!]
 const CURVE_C2 = 0.85;
@@ -72,24 +72,32 @@ function getLayoutConfig(mode, width, height) {
   if (mode === 'hero') {
     if (isMobile) {
       return {
-        h0: clamp(height * 0.068, 42, 54),
+        h0: clamp(height * 0.066, 40, 52),
         kRef: 3.1,
-        horizonY: 0.77,
+        horizonY: 0.78,
         blurStart: 0.50,
       };
     }
     if (isTablet) {
       return {
-        h0: clamp(height * 0.068, 48, 58),
+        h0: clamp(height * 0.066, 46, 56),
         kRef: 4.3,
-        horizonY: 0.74,
+        horizonY: 0.75,
         blurStart: 0.58,
       };
     }
+    if (height < 760) {
+      return {
+        h0: clamp(height * 0.060, 42, 50),
+        kRef: clamp(width / 248, 4.7, 5.7),
+        horizonY: 0.79,
+        blurStart: 0.62,
+      };
+    }
     return {
-      h0: clamp(height * (isShort ? 0.068 : 0.066), 48, 66),
-      kRef: clamp(width / 252, 4.7, 5.8),
-      horizonY: isShort ? 0.76 : 0.735,
+      h0: clamp(height * 0.070, 52, 76),
+      kRef: clamp(width / 252, 4.7, 5.9),
+      horizonY: height > 920 ? 0.72 : 0.74,
       blurStart: 0.62,
     };
   }
@@ -97,14 +105,14 @@ function getLayoutConfig(mode, width, height) {
   // Full-viewport intro mode (slightly lower & wider sweep)
   if (isMobile) {
     return {
-      h0: clamp(height * 0.074, 46, 60),
+      h0: clamp(height * 0.072, 46, 58),
       kRef: 3.0,
       horizonY: 0.72,
       blurStart: 0.48,
     };
   }
   return {
-    h0: clamp(height * 0.072, 54, 74),
+    h0: clamp(height * 0.072, 54, 78),
     kRef: clamp(width / 248, 4.6, 5.9),
     horizonY: 0.70,
     blurStart: 0.60,
@@ -435,7 +443,7 @@ export default function ScreenshotTunnel({
             vec3 color = texture2D(uTex, uvClamped).rgb;
 
             if (blurSpan > 0.0015) {
-              // Symmetric 22-tap smooth Gaussian horizontal blur strictly along u (zero vertical blur!)
+              // Symmetric 22-tap Gaussian horizontal blur; skip out-of-bounds taps to avoid edge-clamp streaks
               float w0 = 1.0;
               vec3 accum = color * w0;
               float totalW = w0;
@@ -443,9 +451,16 @@ export default function ScreenshotTunnel({
                 float fi = float(i) / 11.0;
                 float w = exp(-fi * fi * 2.65);
                 float off = blurSpan * fi;
-                accum += texture2D(uTex, vec2(clamp(vUv.x + off, 0.003, 0.997), uvClamped.y)).rgb * w;
-                accum += texture2D(uTex, vec2(clamp(vUv.x - off, 0.003, 0.997), uvClamped.y)).rgb * w;
-                totalW += 2.0 * w;
+                float uPlus = vUv.x + off;
+                float uMinus = vUv.x - off;
+                if (uPlus >= 0.002 && uPlus <= 0.998) {
+                  accum += texture2D(uTex, vec2(uPlus, uvClamped.y)).rgb * w;
+                  totalW += w;
+                }
+                if (uMinus >= 0.002 && uMinus <= 0.998) {
+                  accum += texture2D(uTex, vec2(uMinus, uvClamped.y)).rgb * w;
+                  totalW += w;
+                }
               }
               color = accum / max(totalW, 0.001);
             }
@@ -461,15 +476,16 @@ export default function ScreenshotTunnel({
             float maskAlpha = 1.0 - smoothstep(-aa, aa, d);
             if (maskAlpha < 0.004) discard;
 
-            // Hairline border rim (disabled on echo layers so silhouettes stack softly like camera pan)
+            // Hairline border rim ONLY on primary cards (zero stacked vertical ghost lines on echoes!)
             float rimMask = smoothstep(-0.022, -0.004, d) * (1.0 - smoothstep(-0.004, aa, d));
             vec3 rimColor = mix(vec3(0.07, 0.07, 0.09), vec3(0.95, 0.95, 0.98), uIsDark);
             vec3 hoverRim = vec3(0.176, 0.506, 1.0);
-            float rimFactor = mix(uRimStrength, 0.9, uHover) * (1.0 - uIsEcho * 0.72);
+            float rimFactor = mix(uRimStrength, 0.9, uHover) * (1.0 - uIsEcho);
             color = mix(color, mix(rimColor, hoverRim, uHover * 0.88), rimMask * rimFactor);
 
-            // Soft feather only very slightly beyond edge so echo ghosts melt naturally past viewport
-            float finalAlpha = maskAlpha * uAlpha;
+            // Soft horizontal fade strictly at outer screen edges so cards never guillotine-clip
+            float vpFade = 1.0 - smoothstep(0.90, 1.02, absX);
+            float finalAlpha = maskAlpha * uAlpha * vpFade;
             if (finalAlpha < 0.004) discard;
 
             gl_FragColor = vec4(color * finalAlpha, finalAlpha);
@@ -643,7 +659,7 @@ export default function ScreenshotTunnel({
         gl.uniform1f(uDropPxLoc, dropPx);
         gl.uniform1f(uBlurStartLoc, blurStart);
         gl.uniform1f(uIsDarkLoc, isDark ? 1.0 : 0.0);
-        gl.uniform1f(uRimStrengthLoc, isDark ? 0.24 : 0.16);
+        gl.uniform1f(uRimStrengthLoc, isDark ? 0.22 : 0.14);
         gl.uniform1i(uTexLoc, 0);
 
         gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
@@ -651,17 +667,16 @@ export default function ScreenshotTunnel({
         gl.vertexAttribPointer(aUvLoc, 2, gl.FLOAT, false, 8, 0);
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
 
-        // Pass 1: Stepped multi-card echo silhouettes extending OUTWARD behind outer wing cards
-        // (Matches the crisp camera-pan card trail edges in the Yohaku reference video!)
-        const echoCount = mode === 'intro' ? 9 : 8;
+        // Pass 1: Soft stepped echo trails extending OUTWARD behind outer wing cards
+        const echoCount = mode === 'intro' ? 8 : 7;
         for (let k = 0; k < visible.length; k++) {
           const { i, offset, m } = visible[k];
           const absNdc = Math.abs(m.ndcX);
-          const edgeAmt = smoothstep(0.62, 0.98, absNdc);
+          const edgeAmt = smoothstep(0.60, 0.96, absNdc);
           if (edgeAmt < 0.03) continue;
 
           const dir = m.ndcX >= 0 ? 1 : -1;
-          const echoStep = (0.033 + speedKick * 0.036) * edgeAmt;
+          const echoStep = (0.030 + speedKick * 0.032) * edgeAmt;
           const texIdx = i % items.length;
           gl.activeTexture(gl.TEXTURE0);
           gl.bindTexture(gl.TEXTURE_2D, textures[texIdx]);
@@ -669,9 +684,9 @@ export default function ScreenshotTunnel({
           gl.uniform1f(uIsEchoLoc, 1.0);
 
           for (let s = echoCount; s >= 1; s--) {
-            const echoAlpha = Math.exp(-s * 0.36) * 0.68 * edgeAmt * globalAlpha;
+            const echoAlpha = Math.exp(-s * 0.42) * 0.56 * edgeAmt * globalAlpha;
             if (echoAlpha < 0.012) continue;
-            const blurExtra = (0.022 + s * 0.014) * edgeAmt + speedKick * 0.05;
+            const blurExtra = (0.026 + s * 0.016) * edgeAmt + speedKick * 0.05;
             gl.uniform1f(uSlotOffsetLoc, offset + dir * s * echoStep);
             gl.uniform1f(uAlphaLoc, echoAlpha);
             gl.uniform1f(uBlurExtraLoc, blurExtra);
