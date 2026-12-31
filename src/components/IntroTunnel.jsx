@@ -83,10 +83,13 @@ export default function IntroTunnel({
         window.cancelAnimationFrame(rafId);
         rafId = 0;
       }
-      const goToCard = exitMode === 'card' && exitPayload?.project;
+      const hasTarget = Boolean(
+        exitMode === 'card' &&
+          (exitPayload?.project || exitPayload?.projectSlug || exitPayload?.targetHash)
+      );
       const savedPayload = exitPayload;
-      onFinishRef.current?.({ skipScrollTop: Boolean(goToCard) });
-      if (goToCard) {
+      onFinishRef.current?.({ skipScrollTop: hasTarget });
+      if (hasTarget) {
         onSelectProjectRef.current?.(savedPayload);
       }
     };
@@ -195,7 +198,7 @@ export default function IntroTunnel({
         </h2>
 
         <p className="intro-tunnel-sub">
-          Loading FlowStock &amp; MONVE showcase…
+          Full-Stack · UI / UX · System Design · APIs
         </p>
       </div>
 

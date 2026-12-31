@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { POSTER_ASPECT, renderPosterCanvas } from '../data/serviceCards.js';
 
 const clamp = (val, min, max) => (val < min ? min : val > max ? max : val);
 const smoothstep = (edge0, edge1, x) => {
@@ -47,10 +48,10 @@ function loadCachedImage(src, onLoad) {
 // Concave cylindrical tunnel curve parameters:
 //   scale(t) = 1 + C2*t^2 + C4*t^4
 //   posX(t)  = t * (1 + (C2/3)*t^2 + (C4/5)*t^4)   [exact integral -> uniform gaps!]
-const CURVE_C2 = 0.85;
-const CURVE_C4 = 5.4;
-const W_OVER_H = 1.56;
-const GAP_FRAC = 0.075;
+const CURVE_C2 = 0.95;
+const CURVE_C4 = 6.2;
+const W_OVER_H = POSTER_ASPECT;
+const GAP_FRAC = 0.08;
 
 function evalCurveScale(t) {
   const t2 = t * t;
@@ -72,49 +73,49 @@ function getLayoutConfig(mode, width, height) {
   if (mode === 'hero') {
     if (isMobile) {
       return {
-        h0: clamp(height * 0.066, 40, 52),
-        kRef: 3.1,
-        horizonY: 0.78,
-        blurStart: 0.50,
+        h0: clamp(height * 0.076, 48, 62),
+        kRef: 3.3,
+        horizonY: 0.77,
+        blurStart: 0.56,
       };
     }
     if (isTablet) {
       return {
-        h0: clamp(height * 0.066, 46, 56),
-        kRef: 4.3,
-        horizonY: 0.75,
-        blurStart: 0.58,
+        h0: clamp(height * 0.080, 56, 70),
+        kRef: 4.8,
+        horizonY: 0.73,
+        blurStart: 0.60,
       };
     }
     if (height < 760) {
       return {
-        h0: clamp(height * 0.060, 42, 50),
-        kRef: clamp(width / 248, 4.7, 5.7),
-        horizonY: 0.79,
+        h0: clamp(height * 0.082, 52, 62),
+        kRef: clamp(width / 225, 5.4, 6.2),
+        horizonY: 0.73,
         blurStart: 0.62,
       };
     }
     return {
-      h0: clamp(height * 0.070, 52, 76),
-      kRef: clamp(width / 252, 4.7, 5.9),
-      horizonY: height > 920 ? 0.72 : 0.74,
+      h0: clamp(height * 0.086, 66, 94),
+      kRef: clamp(width / 238, 5.7, 6.5),
+      horizonY: 0.70,
       blurStart: 0.62,
     };
   }
 
-  // Full-viewport intro mode (slightly lower & wider sweep)
+  // Full-viewport intro mode (matching bold sweeping scale)
   if (isMobile) {
     return {
-      h0: clamp(height * 0.072, 46, 58),
-      kRef: 3.0,
+      h0: clamp(height * 0.080, 52, 66),
+      kRef: 3.2,
       horizonY: 0.72,
-      blurStart: 0.48,
+      blurStart: 0.52,
     };
   }
   return {
-    h0: clamp(height * 0.072, 54, 78),
-    kRef: clamp(width / 248, 4.6, 5.9),
-    horizonY: 0.70,
+    h0: clamp(height * 0.088, 68, 96),
+    kRef: clamp(width / 238, 5.6, 6.5),
+    horizonY: 0.69,
     blurStart: 0.60,
   };
 }
@@ -279,7 +280,11 @@ export default function ScreenshotTunnel({
     let isDark = document.documentElement.getAttribute('data-theme') === 'dark';
 
     const loadedImages = new Array(items.length).fill(null);
-    const cardCanvases = items.map((item) => buildPlaceholderCanvas(item, isDark));
+    const cardCanvases = items.map((item) =>
+      typeof item.painter === 'function'
+        ? renderPosterCanvas(item.painter)
+        : buildPlaceholderCanvas(item, isDark)
+    );
 
     // WebGL1 state
     let useWebGL = false;
@@ -334,6 +339,7 @@ export default function ScreenshotTunnel({
     const refreshTheme = () => {
       isDark = document.documentElement.getAttribute('data-theme') === 'dark';
       items.forEach((item, idx) => {
+        if (typeof item.painter === 'function') return;
         if (!loadedImages[idx]) {
           const ph = buildPlaceholderCanvas(item, isDark);
           cardCanvases[idx] = ph;
@@ -483,8 +489,8 @@ export default function ScreenshotTunnel({
             float rimFactor = mix(uRimStrength, 0.9, uHover) * (1.0 - uIsEcho);
             color = mix(color, mix(rimColor, hoverRim, uHover * 0.88), rimMask * rimFactor);
 
-            // Soft horizontal fade strictly at outer screen edges so cards never guillotine-clip
-            float vpFade = 1.0 - smoothstep(0.90, 1.02, absX);
+            // Soft horizontal fade strictly at outer viewport border
+            float vpFade = 1.0 - smoothstep(0.95, 1.04, absX);
             float finalAlpha = maskAlpha * uAlpha * vpFade;
             if (finalAlpha < 0.004) discard;
 
@@ -772,10 +778,32 @@ export default function ScreenshotTunnel({
       drawFrame(0);
     };
 
-    // Load (or reuse cached) project screenshot thumbnails
+    // Re-paint procedural poster cards once webfonts finish loading, or load image URLs
     let loadedTotal = 0;
-    const cancelLoads = items.map((item, idx) =>
-      loadCachedImage(item.src, (img) => {
+    const hasPainters = items.some((item) => typeof item.painter === 'function');
+    const repaintPosters = () => {
+      if (disposed) return;
+      items.forEach((item, idx) => {
+        if (typeof item.painter !== 'function') return;
+        const fresh = renderPosterCanvas(item.painter);
+        cardCanvases[idx] = fresh;
+        if (useWebGL && textures[idx]) {
+          uploadCanvasToTexture(textures[idx], fresh);
+        }
+      });
+      if (!rafId) drawFrame(0);
+    };
+
+    if (hasPainters && typeof document !== 'undefined' && document.fonts?.ready) {
+      document.fonts.ready.then(repaintPosters);
+    }
+
+    const cancelLoads = items.map((item, idx) => {
+      if (typeof item.painter === 'function' || !item.src) {
+        loadedTotal += 1;
+        return () => {};
+      }
+      return loadCachedImage(item.src, (img) => {
         if (disposed) return;
         loadedImages[idx] = img;
         const processed = buildCardImageCanvas(img, isDark);
@@ -786,8 +814,8 @@ export default function ScreenshotTunnel({
         loadedTotal += 1;
         onReadyProgressRef.current?.(loadedTotal, items.length);
         if (!rafId) drawFrame(0);
-      })
-    );
+      });
+    });
 
     const pickCardAt = (clientX, clientY) => {
       const rect = canvas.getBoundingClientRect();
@@ -876,11 +904,7 @@ export default function ScreenshotTunnel({
       if (e.type === 'pointerup' && dragDist <= 6 && interactiveRef.current && !exitingRef.current) {
         const hit = pickCardAt(e.clientX, e.clientY);
         if (hit >= 0) {
-          const slot = slots[hit];
-          onSelectItemRef.current?.({
-            project: slot.project,
-            screenIndex: slot.screenIndex,
-          });
+          onSelectItemRef.current?.(slots[hit]);
         }
       }
     };

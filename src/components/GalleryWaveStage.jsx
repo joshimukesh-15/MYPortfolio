@@ -393,9 +393,9 @@ export default function GalleryWaveStage({
       canvas.height = Math.floor(vh * dpr);
       gl.viewport(0, 0, canvas.width, canvas.height);
 
-      // Keep slide big & sharp at rest with guaranteed headroom for 1.2x sine wave crests
-      const maxH = Math.max(140, vh * 0.78);
-      const maxW = Math.max(192, vw * (vw < 540 ? 0.90 : 0.84));
+      // Keep slide big & sharp at rest; space neighbors cleanly off-stage when idle
+      const maxH = Math.max(140, vh * 0.80);
+      const maxW = Math.max(192, vw * (vw < 540 ? 0.90 : 0.88));
       if (maxW / SLIDE_ASPECT <= maxH) {
         slideW = maxW;
         slideH = slideW / SLIDE_ASPECT;
@@ -403,7 +403,7 @@ export default function GalleryWaveStage({
         slideH = maxH;
         slideW = slideH * SLIDE_ASPECT;
       }
-      stride = slideW + Math.max(18, slideW * 0.045);
+      stride = Math.max(vw + 48, slideW + Math.max(120, vw * 0.24));
     };
 
     let currentScroll = startIdx;
@@ -559,15 +559,14 @@ export default function GalleryWaveStage({
       gl.uniform1f(uWaveRatioLoc, waveRatio);
 
       const centerIdx = Math.round(currentScroll);
-      const span = total <= 1 ? 0 : 1;
+      const isMoving = Math.abs(currentScroll - centerIdx) > 0.008 || isDragging;
+      const span = total <= 1 || !isMoving ? 0 : 1;
       for (let off = -span; off <= span; off++) {
         const i = centerIdx + off;
         const slideIdx = ((i % total) + total) % total;
-        const distFromCenter = Math.abs(i - currentScroll);
-        const slideAlpha = clamp(1.0 - Math.max(0, distFromCenter - 0.15) * 0.42, 0.56, 1.0);
         const offsetX = (i - currentScroll) * stride;
         gl.uniform1f(uOffsetXLoc, offsetX);
-        gl.uniform1f(uSlideAlphaLoc, slideAlpha);
+        gl.uniform1f(uSlideAlphaLoc, 1.0);
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, textures[slideIdx]);
         gl.drawElements(gl.TRIANGLES, indexCount, gl.UNSIGNED_SHORT, 0);

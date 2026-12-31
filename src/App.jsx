@@ -13,6 +13,7 @@ import ErrorBoundary from './components/ErrorBoundary.jsx';
 import GalleryWaveStage from './components/GalleryWaveStage.jsx';
 import ScreenshotTunnel from './components/ScreenshotTunnel.jsx';
 import SectionHeader from './components/SectionHeader.jsx';
+import { SERVICE_TUNNEL_ITEMS } from './data/serviceCards.js';
 import './styles.css';
 
 const IntroTunnel = lazy(() => import('./components/IntroTunnel.jsx'));
@@ -798,7 +799,7 @@ function Hero({
           <span aria-hidden="true">↓</span>
         </a>
         <a href="#projects" className="hero-tunnel-count">
-          {tunnelItems.length} screens
+          {tunnelItems.length} services
         </a>
       </div>
     </section>
@@ -1001,32 +1002,6 @@ const PROJECTS = [
     tech: ['React.js', 'Node.js', 'PostgreSQL', 'Tailwind CSS', 'Redis'],
   },
 ];
-
-function buildIntroTunnelItems(projects) {
-  const maxLen = Math.max(0, ...projects.map((p) => (p.screenshots || []).length));
-  const items = [];
-  let seq = 1;
-  for (let i = 0; i < maxLen; i++) {
-    for (const project of projects) {
-      const shot = project.screenshots?.[i];
-      if (!shot) continue;
-      items.push({
-        id: `${project.slug}-${i}`,
-        project,
-        projectName: project.name,
-        screenIndex: i,
-        src: shot.thumb || shot.src,
-        label: shot.label,
-        category: project.category,
-        indexLabel: String(seq).padStart(2, '0'),
-      });
-      seq += 1;
-    }
-  }
-  return items;
-}
-
-const INTRO_TUNNEL_ITEMS = buildIntroTunnelItems(PROJECTS);
 
 function getDeepLinkProject(hash) {
   if (!hash) return null;
@@ -2668,19 +2643,52 @@ export default function App() {
     [lockBodyScroll]
   );
 
+  const handleTunnelSelect = useCallback(
+    (payload) => {
+      if (!payload) return;
+      if (payload.projectSlug) {
+        const targetProject = PROJECTS.find((p) => p.slug === payload.projectSlug);
+        if (targetProject) {
+          const triggerEl = document.querySelector(`[data-project-slug="${targetProject.slug}"]`);
+          handleOpenGallery(targetProject, triggerEl, payload.screenIndex || 0);
+          return;
+        }
+      }
+      if (payload.targetHash) {
+        const el = document.querySelector(payload.targetHash);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth' });
+        }
+        return;
+      }
+      if (payload.project) {
+        const triggerEl = document.querySelector(`[data-project-slug="${payload.project.slug}"]`);
+        handleOpenGallery(payload.project, triggerEl, payload.screenIndex || 0);
+      }
+    },
+    [handleOpenGallery]
+  );
+
   const handleIntroSelectProject = useCallback(
     (payload) => {
       window.requestAnimationFrame(() => {
-        const projectsSection = document.getElementById('projects');
-        if (projectsSection) {
-          projectsSection.scrollIntoView({ behavior: payload?.project ? 'instant' : 'smooth' });
+        if (payload?.projectSlug || payload?.project) {
+          const targetProject =
+            payload.project || PROJECTS.find((p) => p.slug === payload.projectSlug);
+          if (targetProject) {
+            const projectsSection = document.getElementById('projects');
+            if (projectsSection) projectsSection.scrollIntoView({ behavior: 'instant' });
+            window.dispatchEvent(new Event('scroll'));
+            window.requestAnimationFrame(() => {
+              const triggerEl = document.querySelector(`[data-project-slug="${targetProject.slug}"]`);
+              handleOpenGallery(targetProject, triggerEl, payload.screenIndex || 0);
+            });
+            return;
+          }
         }
-        window.dispatchEvent(new Event('scroll'));
-        if (payload?.project) {
-          window.requestAnimationFrame(() => {
-            const triggerEl = document.querySelector(`[data-project-slug="${payload.project.slug}"]`);
-            handleOpenGallery(payload.project, triggerEl, payload.screenIndex || 0);
-          });
+        if (payload?.targetHash) {
+          const el = document.querySelector(payload.targetHash);
+          if (el) el.scrollIntoView({ behavior: 'smooth' });
         }
       });
     },
@@ -2764,13 +2772,9 @@ export default function App() {
               introStage={introStage}
               introActive={introActive}
               paused={isGalleryOpen || menuOpen}
-              tunnelItems={INTRO_TUNNEL_ITEMS}
+              tunnelItems={SERVICE_TUNNEL_ITEMS}
               onReplayIntro={handleReplayIntro}
-              onSelectScreen={(payload) => {
-                if (!payload?.project) return;
-                const triggerEl = document.querySelector(`[data-project-slug="${payload.project.slug}"]`);
-                handleOpenGallery(payload.project, triggerEl, payload.screenIndex || 0);
-              }}
+              onSelectScreen={handleTunnelSelect}
             />
             <ProjectsSection onOpenGallery={handleOpenGallery} />
             <SkillsMarquee />
@@ -2789,7 +2793,7 @@ export default function App() {
             <IntroTunnel
               key={introRunId}
               active={introActive}
-              items={INTRO_TUNNEL_ITEMS}
+              items={SERVICE_TUNNEL_ITEMS}
               onReveal={handleIntroReveal}
               onFinish={handleIntroFinish}
               onSelectProject={handleIntroSelectProject}
