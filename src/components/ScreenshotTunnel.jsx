@@ -56,12 +56,12 @@ const CURVE_CX4 = 7.6;
 const W_OVER_H = POSTER_ASPECT;
 const GAP_FRAC = 0.08;
 
-// Symmetric edge exit slit-scan, stepped echo & chromatic fringe tuning
-const edgeStart = 0.55;     // where the edge distortion begins (0 = center, 1 = edge)
-const smearStrength = 0.35; // how far pixels stretch horizontally toward the edge
-const ghostSamples = 20;    // number of stepped trailing echoes
-const ghostSpacing = 0.015; // spacing between echo slices
-const chromaOffset = 0.008; // subtle cyan/orange RGB edge split
+// Symmetric edge exit slit-scan, stepped echo & optical fringe tuning (sweet-spot balance)
+const edgeStart = 0.61;      // where the edge distortion begins (0 = center, 1 = edge)
+const smearStrength = 0.21;  // noticeable stretchy horizontal pull near the outer wing
+const ghostSamples = 20;     // stepped trailing echoes
+const ghostSpacing = 0.0105; // spacing between echo slices
+const chromaOffset = 0.0042; // refined subtle cyan/warm RGB edge split
 
 function evalCurveScaleY(t) {
   const t2 = t * t;
@@ -221,7 +221,7 @@ export default function ScreenshotTunnel({
   exiting = false,
   interactive = true,
   initialVelocity = 0,
-  autoDriftSlotsPerSec = 0.38,
+  autoDriftSlotsPerSec = 0.31,
   motionStateRef = null,
   onSelectItem,
   onReadyProgress,
@@ -427,7 +427,7 @@ export default function ScreenshotTunnel({
           }
         `;
 
-        // Symmetric slit-scan pixel extrusion, 20-tap stepped horizontal echo trail & cyan/orange chroma fringe
+        // Symmetric subtle slit-scan stretch, tight monochrome stepped echoes & whisper glass border tint
         const fsSource = `
           precision highp float;
           uniform sampler2D uTex;
@@ -450,41 +450,39 @@ export default function ScreenshotTunnel({
           void main() {
             float screenX = vNdcX;
             float edgeAmt = smoothstep(${edgeStart.toFixed(2)}, 1.0, abs(screenX));
+            float edgePower = pow(edgeAmt, 1.25);
             float dir = sign(screenX); // -1 on left edge, +1 on right edge
 
             // Unified mirror coordinate across left/right edges (0 at inner edge, 1 at outer edge)
             float uFromInner = 0.5 + dir * (vUv.x - 0.5);
 
-            // Slit-scan UV extrusion (completely sharp & undistorted where abs(screenX) < edgeStart)
-            float slitShift = ${smearStrength.toFixed(3)} * edgeAmt * edgeAmt * pow(max(uFromInner, 0.0), 2.2);
+            // Stretchy slit-scan UV warp on outer wing (undistorted where abs(screenX) < edgeStart)
+            float slitShift = ${smearStrength.toFixed(3)} * edgePower * pow(max(uFromInner, 0.0), 2.25);
             float sWarped = clamp(uFromInner - slitShift, 0.003, 0.997);
             float uBase = edgeAmt > 0.0005
               ? clamp(0.5 + dir * (sWarped - 0.5), 0.003, 0.997)
               : clamp(vUv.x, 0.003, 0.997);
             float yClamped = clamp(vUv.y, 0.003, 0.997);
 
-            // Chromatic channel shift scaled symmetrically along dir (cyan outward, warm orange inward)
-            float cSplit = ${chromaOffset.toFixed(4)} * edgeAmt;
+            // Subtle optical dispersion strictly at outer wing (balanced cyan/warm split)
+            float cSplit = ${chromaOffset.toFixed(4)} * edgePower;
             float rBase = texture2D(uTex, vec2(clamp(uBase + dir * cSplit, 0.003, 0.997), yClamped)).r;
             float gBase = texture2D(uTex, vec2(uBase, yClamped)).g;
             float bBase = texture2D(uTex, vec2(clamp(uBase - dir * cSplit, 0.003, 0.997), yClamped)).b;
             vec3 color = vec3(rBase, gBase, bBase);
 
-            // Stepped Horizontal Ghost / Echo Trail stepping inward along (-dir)
-            if (edgeAmt > 0.001) {
-              float stepSpan = (${ghostSpacing.toFixed(4)} + uBlurExtra * 0.0035) * edgeAmt;
-              float w0 = 1.0;
+            // Stepped horizontal echo trail stepping inward along (-dir)
+            if (edgePower > 0.001) {
+              float stepSpan = (${ghostSpacing.toFixed(4)} + uBlurExtra * 0.0028) * edgePower;
+              float w0 = 1.15;
               vec3 accum = color * w0;
               float totalW = w0;
               for (int i = 1; i <= ${ghostSamples}; i++) {
                 float fi = float(i);
-                float w = exp(-fi * 0.17) * 0.34 * edgeAmt;
+                float w = exp(-fi * 0.19) * 0.33 * edgePower;
                 float tapU = uBase - dir * stepSpan * fi;
                 if (tapU >= 0.002 && tapU <= 0.998) {
-                  float rT = texture2D(uTex, vec2(clamp(tapU + dir * cSplit, 0.002, 0.998), yClamped)).r;
-                  float gT = texture2D(uTex, vec2(tapU, yClamped)).g;
-                  float bT = texture2D(uTex, vec2(clamp(tapU - dir * cSplit, 0.002, 0.998), yClamped)).b;
-                  accum += vec3(rT, gT, bT) * w;
+                  accum += texture2D(uTex, vec2(tapU, yClamped)).rgb * w;
                   totalW += w;
                 }
               }
@@ -494,7 +492,7 @@ export default function ScreenshotTunnel({
             // Subtle hover brighten
             color = mix(color, color * 1.04 + vec3(0.014), uHover * (1.0 - uIsEcho));
 
-            // Aspect-aware rounded-rect SDF alpha mask with thin cyan/orange outer edge halo
+            // Aspect-aware rounded-rect SDF alpha mask with barely-there optical edge tint
             vec2 p = vUv - 0.5;
             vec2 pAspect = vec2(p.x * ${W_OVER_H.toFixed(2)}, p.y);
             vec2 boxHalf = vec2(${(W_OVER_H * 0.5 - 0.012).toFixed(3)}, 0.488);
@@ -502,22 +500,23 @@ export default function ScreenshotTunnel({
             float aa = clamp(1.35 / max(vCardH, 24.0), 0.003, 0.028);
             float maskAlpha = 1.0 - smoothstep(-aa, aa, d);
 
-            float fringeShift = cSplit * ${W_OVER_H.toFixed(2)} * 1.35;
+            float fringeShift = cSplit * ${W_OVER_H.toFixed(2)} * 1.6;
             float maskOuter = 1.0 - smoothstep(-aa, aa, sdRoundedBox(pAspect - vec2(dir * fringeShift, 0.0), boxHalf, 0.046));
             float maskInner = 1.0 - smoothstep(-aa, aa, sdRoundedBox(pAspect + vec2(dir * fringeShift, 0.0), boxHalf, 0.046));
             float cyanBand = max(maskOuter - maskAlpha, 0.0);
-            float warmBand = max(maskAlpha - maskInner, 0.0) * smoothstep(0.55, 0.95, uFromInner);
-            float edgeMaskA = max(maskAlpha, maskOuter * 0.65);
+            float warmBand = max(maskAlpha - maskInner, 0.0) * smoothstep(0.60, 0.95, uFromInner);
+            float edgeMaskA = max(maskAlpha, maskOuter * 0.55);
             if (edgeMaskA < 0.004) discard;
 
-            color = mix(color, vec3(0.16, 0.72, 1.0), clamp(cyanBand * edgeAmt * 0.75, 0.0, 0.55));
-            color = mix(color, vec3(1.0, 0.44, 0.14), clamp(warmBand * edgeAmt * 0.45, 0.0, 0.35));
+            float fringeFade = smoothstep(0.10, 1.0, edgePower);
+            color = mix(color, vec3(0.22, 0.72, 0.98), clamp(cyanBand * fringeFade * 0.44, 0.0, 0.30));
+            color = mix(color, vec3(0.98, 0.48, 0.22), clamp(warmBand * fringeFade * 0.30, 0.0, 0.20));
 
             // Hairline border rim on primary cards, relaxing cleanly in the outer exit zone
             float rimMask = smoothstep(-0.022, -0.004, d) * (1.0 - smoothstep(-0.004, aa, d));
             vec3 rimColor = mix(vec3(0.07, 0.07, 0.09), vec3(0.95, 0.95, 0.98), uIsDark);
             vec3 hoverRim = vec3(0.176, 0.506, 1.0);
-            float rimFactor = mix(uRimStrength * (1.0 - edgeAmt * 0.85), 0.9, uHover) * (1.0 - uIsEcho);
+            float rimFactor = mix(uRimStrength * (1.0 - edgePower * 0.75), 0.9, uHover) * (1.0 - uIsEcho);
             color = mix(color, mix(rimColor, hoverRim, uHover * 0.88), rimMask * rimFactor);
 
             float finalAlpha = edgeMaskA * uAlpha;
@@ -658,7 +657,7 @@ export default function ScreenshotTunnel({
 
       const globalAlpha = enterEase * clamp(mState.alpha ?? 1, 0, 1);
       const dropPx = (mode === 'intro' ? (1 - enterEase) * 28 : (1 - enterEase) * 16) + (mState.dropY || 0) * -180;
-      const speedKick = clamp((Math.abs(velocitySlots) - 0.55) * 0.22, 0, 1.0);
+      const speedKick = clamp((Math.abs(velocitySlots) - 0.55) * 0.20, 0, 0.90);
 
       const { h0, kRef, horizonY, blurStart } = layout;
       const w0 = h0 * W_OVER_H;
@@ -702,15 +701,15 @@ export default function ScreenshotTunnel({
         gl.vertexAttribPointer(aUvLoc, 2, gl.FLOAT, false, 8, 0);
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
 
-        // Pass 1: Symmetric outer stepped slices extending off both viewport edges
-        const echoCount = 10;
+        // Pass 1: Stretched translucent outer stepped border slices extending off both viewport edges
+        const echoCount = 9;
         for (let k = 0; k < visible.length; k++) {
           const { i, offset, m } = visible[k];
           const edgeAmt = smoothstep(edgeStart, 1.0, Math.abs(m.ndcX));
-          if (edgeAmt < 0.02) continue;
+          if (edgeAmt < 0.025) continue;
 
           const dir = Math.sign(m.ndcX);
-          const echoStep = (ghostSpacing * 1.35 + speedKick * 0.015) * edgeAmt;
+          const echoStep = (0.012 + speedKick * 0.012) * edgeAmt;
           const texIdx = i % items.length;
           gl.activeTexture(gl.TEXTURE0);
           gl.bindTexture(gl.TEXTURE_2D, textures[texIdx]);
@@ -718,11 +717,11 @@ export default function ScreenshotTunnel({
           gl.uniform1f(uIsEchoLoc, 1.0);
 
           for (let s = echoCount; s >= 1; s--) {
-            const echoAlpha = Math.exp(-s * 0.25) * 0.58 * edgeAmt * globalAlpha;
-            if (echoAlpha < 0.01) continue;
+            const echoAlpha = Math.exp(-s * 0.33) * 0.54 * edgeAmt * globalAlpha;
+            if (echoAlpha < 0.012) continue;
             gl.uniform1f(uSlotOffsetLoc, offset + dir * s * echoStep);
             gl.uniform1f(uAlphaLoc, echoAlpha);
-            gl.uniform1f(uBlurExtraLoc, speedKick * 0.5 + s * 0.08);
+            gl.uniform1f(uBlurExtraLoc, speedKick * 0.30 + s * 0.03);
             gl.drawElements(gl.TRIANGLES, indexCount, gl.UNSIGNED_SHORT, 0);
           }
         }

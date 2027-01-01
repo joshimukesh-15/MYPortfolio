@@ -785,7 +785,7 @@ function Hero({
           active={introStage !== 'holding'}
           paused={paused || introStage === 'holding'}
           interactive={!introActive}
-          autoDriftSlotsPerSec={0.44}
+          autoDriftSlotsPerSec={0.31}
           onSelectItem={onSelectScreen}
           className="hero-tunnel-stage"
           ariaLabel="Interactive showcase of FlowStock and MONVE screenshots"
