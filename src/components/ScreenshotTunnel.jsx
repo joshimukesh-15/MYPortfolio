@@ -45,22 +45,25 @@ function loadCachedImage(src, onLoad) {
   };
 }
 
-// Concave cylindrical tunnel curve parameters:
-//   scale(t) = 1 + C2*t^2 + C4*t^4
-//   posX(t)  = t * (1 + (C2/3)*t^2 + (C4/5)*t^4)   [exact integral -> uniform gaps!]
-const CURVE_C2 = 0.95;
-const CURVE_C4 = 6.2;
+// Concave cylindrical lens curve parameters:
+//   scaleY(t) = 1 + CY2*t^2 + CY4*t^4   (vertical flare height toward camera)
+//   scaleX(t) = 1 + CX2*t^2 + CX4*t^4   (panoramic horizontal perspective stretch toward wings)
+//   posX(t)   = t * (1 + (CX2/3)*t^2 + (CX4/5)*t^4)   [exact integral of scaleX(t) -> uniform gaps!]
+const CURVE_CY2 = 0.88;
+const CURVE_CY4 = 5.2;
+const CURVE_CX2 = 1.2;
+const CURVE_CX4 = 7.6;
 const W_OVER_H = POSTER_ASPECT;
 const GAP_FRAC = 0.08;
 
-function evalCurveScale(t) {
+function evalCurveScaleY(t) {
   const t2 = t * t;
-  return 1.0 + CURVE_C2 * t2 + CURVE_C4 * t2 * t2;
+  return 1.0 + CURVE_CY2 * t2 + CURVE_CY4 * t2 * t2;
 }
 
 function evalCurvePosX(t) {
   const t2 = t * t;
-  return t * (1.0 + (CURVE_C2 / 3.0) * t2 + (CURVE_C4 / 5.0) * t2 * t2);
+  return t * (1.0 + (CURVE_CX2 / 3.0) * t2 + (CURVE_CX4 / 5.0) * t2 * t2);
 }
 
 function getLayoutConfig(mode, width, height) {
@@ -76,7 +79,7 @@ function getLayoutConfig(mode, width, height) {
         h0: clamp(height * 0.076, 48, 62),
         kRef: 3.3,
         horizonY: 0.77,
-        blurStart: 0.56,
+        blurStart: 0.52,
       };
     }
     if (isTablet) {
@@ -84,7 +87,7 @@ function getLayoutConfig(mode, width, height) {
         h0: clamp(height * 0.080, 56, 70),
         kRef: 4.8,
         horizonY: 0.73,
-        blurStart: 0.60,
+        blurStart: 0.56,
       };
     }
     if (height < 760) {
@@ -92,14 +95,14 @@ function getLayoutConfig(mode, width, height) {
         h0: clamp(height * 0.082, 52, 62),
         kRef: clamp(width / 225, 5.4, 6.2),
         horizonY: 0.73,
-        blurStart: 0.62,
+        blurStart: 0.59,
       };
     }
     return {
       h0: clamp(height * 0.086, 66, 94),
       kRef: clamp(width / 238, 5.7, 6.5),
       horizonY: 0.70,
-      blurStart: 0.62,
+      blurStart: 0.59,
     };
   }
 
@@ -116,7 +119,7 @@ function getLayoutConfig(mode, width, height) {
     h0: clamp(height * 0.088, 68, 96),
     kRef: clamp(width / 238, 5.6, 6.5),
     horizonY: 0.69,
-    blurStart: 0.60,
+    blurStart: 0.59,
   };
 }
 
@@ -379,7 +382,7 @@ export default function ScreenshotTunnel({
           });
         if (!gl) return false;
 
-        // Per-vertex concave IMAX bowl projection (exact integral of scale(t) -> zero sawtooth gaps!)
+        // Per-vertex concave IMAX bowl projection with panoramic horizontal perspective stretch on outer wings
         const vsSource = `
           attribute vec2 aUv;
           uniform float uSlotOffset;
@@ -399,11 +402,11 @@ export default function ScreenshotTunnel({
             float slot = uSlotOffset + (aUv.x - 0.5) * 2.0 * uHalfSlotW;
             float t = slot / uKRef;
             float t2 = t * t;
-            float sc = 1.0 + ${CURVE_C2.toFixed(2)} * t2 + ${CURVE_C4.toFixed(2)} * t2 * t2;
-            float posXNorm = t * (1.0 + (${(CURVE_C2 / 3.0).toFixed(4)}) * t2 + (${(CURVE_C4 / 5.0).toFixed(4)}) * t2 * t2);
+            float scY = 1.0 + ${CURVE_CY2.toFixed(2)} * t2 + ${CURVE_CY4.toFixed(2)} * t2 * t2;
+            float posXNorm = t * (1.0 + (${(CURVE_CX2 / 3.0).toFixed(4)}) * t2 + (${(CURVE_CX4 / 5.0).toFixed(4)}) * t2 * t2);
 
             float xPx = uViewSize.x * 0.5 + posXNorm * (uSlotPx * uKRef);
-            float cardH = uH0 * sc;
+            float cardH = uH0 * scY;
             float yCenterPx = uViewSize.y * uHorizonY + uDropPx - uHover * min(16.0, cardH * 0.14);
             float yPx = yCenterPx + (aUv.y - 0.5) * cardH;
 
@@ -417,8 +420,7 @@ export default function ScreenshotTunnel({
           }
         `;
 
-        // Silky pure-horizontal directional speed blur (zero magenta/purple chromatic artifacts!)
-        // Combined with multi-pass stepped card echo ghosts rendered behind wing cards.
+        // Directional outward-trailing stepped motion echoes (crisp inner faces, stepped echoes fanning outward)
         const fsSource = `
           precision highp float;
           uniform sampler2D uTex;
@@ -440,35 +442,41 @@ export default function ScreenshotTunnel({
 
           void main() {
             float absX = abs(vNdcX);
-            // Smooth ramp: center ~62% stays razor sharp, outer wing dissolves horizontally
-            float edgeMask = smoothstep(uBlurStart, 1.04, absX);
-            float wingBlur = edgeMask * edgeMask * 0.135;
-            float blurSpan = min(wingBlur + uBlurExtra, 0.26);
+            // Exponential ramp: inner side of outer wing cards stays crisp, outer edge bursts into stepped echoes
+            float edgeMask = smoothstep(uBlurStart, 1.02, absX);
+            float trailAmt = pow(edgeMask, 1.55);
+            float trailSpan = min(trailAmt * 0.145 + uBlurExtra, 0.24);
 
             vec2 uvClamped = clamp(vUv, 0.003, 0.997);
-            vec3 color = texture2D(uTex, uvClamped).rgb;
+            vec3 baseCol = texture2D(uTex, uvClamped).rgb;
+            vec3 color = baseCol;
 
-            if (blurSpan > 0.0015) {
-              // Symmetric 22-tap Gaussian horizontal blur; skip out-of-bounds taps to avoid edge-clamp streaks
-              float w0 = 1.0;
-              vec3 accum = color * w0;
+            if (trailSpan > 0.0015 && uIsEcho < 0.5) {
+              // Sample strictly INWARD (from outer toward inner) with strong base anchor so inner faces stay sharp
+              float inwardDir = vNdcX >= 0.0 ? -1.0 : 1.0;
+              float w0 = 1.72;
+              vec3 accum = baseCol * w0;
               float totalW = w0;
-              for (int i = 1; i <= 11; i++) {
-                float fi = float(i) / 11.0;
-                float w = exp(-fi * fi * 2.65);
-                float off = blurSpan * fi;
-                float uPlus = vUv.x + off;
-                float uMinus = vUv.x - off;
-                if (uPlus >= 0.002 && uPlus <= 0.998) {
-                  accum += texture2D(uTex, vec2(uPlus, uvClamped.y)).rgb * w;
-                  totalW += w;
-                }
-                if (uMinus >= 0.002 && uMinus <= 0.998) {
-                  accum += texture2D(uTex, vec2(uMinus, uvClamped.y)).rgb * w;
+              for (int i = 1; i <= 6; i++) {
+                float fi = float(i) / 6.0;
+                float w = 0.64 * exp(-float(i - 1) * 0.48);
+                float uTap = vUv.x + inwardDir * trailSpan * fi;
+                if (uTap >= 0.002 && uTap <= 0.998) {
+                  accum += texture2D(uTex, vec2(uTap, uvClamped.y)).rgb * w;
                   totalW += w;
                 }
               }
               color = accum / max(totalW, 0.001);
+            } else if (uIsEcho > 0.5) {
+              // Crisp stepped outer card silhouette with minimal optical dispersion (zero foggy smear)
+              float inwardDir = vNdcX >= 0.0 ? -1.0 : 1.0;
+              float stepMicro = min(trailSpan * 0.16, 0.024);
+              float uTap = clamp(vUv.x + inwardDir * stepMicro, 0.003, 0.997);
+              color = mix(baseCol, texture2D(uTex, vec2(uTap, uvClamped.y)).rgb, 0.30);
+              float chromaSplit = clamp(trailAmt * 0.0022, 0.0, 0.0022);
+              float rCh = texture2D(uTex, vec2(clamp(vUv.x - inwardDir * chromaSplit, 0.003, 0.997), uvClamped.y)).r;
+              float bCh = texture2D(uTex, vec2(clamp(vUv.x + inwardDir * chromaSplit, 0.003, 0.997), uvClamped.y)).b;
+              color = mix(color, vec3(rCh, color.g, bCh), 0.55);
             }
 
             // Subtle hover brighten
@@ -489,8 +497,8 @@ export default function ScreenshotTunnel({
             float rimFactor = mix(uRimStrength, 0.9, uHover) * (1.0 - uIsEcho);
             color = mix(color, mix(rimColor, hoverRim, uHover * 0.88), rimMask * rimFactor);
 
-            // Soft horizontal fade strictly at outer viewport border
-            float vpFade = 1.0 - smoothstep(0.95, 1.04, absX);
+            // Clean feather strictly at extreme viewport edges
+            float vpFade = 1.0 - smoothstep(0.99, 1.08, absX);
             float finalAlpha = maskAlpha * uAlpha * vpFade;
             if (finalAlpha < 0.004) discard;
 
@@ -600,8 +608,8 @@ export default function ScreenshotTunnel({
       const tOut = (slotOffset + halfSlotW) / kRef;
       const x0 = viewWidth * 0.5 + evalCurvePosX(tIn) * (slotPx * kRef);
       const x1 = viewWidth * 0.5 + evalCurvePosX(tOut) * (slotPx * kRef);
-      const hIn = h0 * evalCurveScale(tIn);
-      const hOut = h0 * evalCurveScale(tOut);
+      const hIn = h0 * evalCurveScaleY(tIn);
+      const hOut = h0 * evalCurveScaleY(tOut);
       const maxH = Math.max(hIn, hOut);
       const cy = viewHeight * horizonY;
       return { x0, x1, y0: cy - maxH * 0.5, y1: cy + maxH * 0.5, ndcX, maxH, slotPx, halfSlotW };
@@ -673,16 +681,16 @@ export default function ScreenshotTunnel({
         gl.vertexAttribPointer(aUvLoc, 2, gl.FLOAT, false, 8, 0);
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
 
-        // Pass 1: Soft stepped echo trails extending OUTWARD behind outer wing cards
-        const echoCount = mode === 'intro' ? 8 : 7;
+        // Pass 1: Crisp tight stepped echo slices extending OUTWARD behind outer wing cards
+        const echoCount = mode === 'intro' ? 8 : 8;
         for (let k = 0; k < visible.length; k++) {
           const { i, offset, m } = visible[k];
           const absNdc = Math.abs(m.ndcX);
-          const edgeAmt = smoothstep(0.60, 0.96, absNdc);
+          const edgeAmt = smoothstep(0.56, 0.95, absNdc);
           if (edgeAmt < 0.03) continue;
 
           const dir = m.ndcX >= 0 ? 1 : -1;
-          const echoStep = (0.030 + speedKick * 0.032) * edgeAmt;
+          const echoStep = (0.015 + speedKick * 0.015) * edgeAmt;
           const texIdx = i % items.length;
           gl.activeTexture(gl.TEXTURE0);
           gl.bindTexture(gl.TEXTURE_2D, textures[texIdx]);
@@ -690,9 +698,9 @@ export default function ScreenshotTunnel({
           gl.uniform1f(uIsEchoLoc, 1.0);
 
           for (let s = echoCount; s >= 1; s--) {
-            const echoAlpha = Math.exp(-s * 0.42) * 0.56 * edgeAmt * globalAlpha;
+            const echoAlpha = Math.exp(-s * 0.34) * 0.60 * edgeAmt * globalAlpha;
             if (echoAlpha < 0.012) continue;
-            const blurExtra = (0.026 + s * 0.016) * edgeAmt + speedKick * 0.05;
+            const blurExtra = (0.006 + s * 0.0025) * edgeAmt + speedKick * 0.03;
             gl.uniform1f(uSlotOffsetLoc, offset + dir * s * echoStep);
             gl.uniform1f(uAlphaLoc, echoAlpha);
             gl.uniform1f(uBlurExtraLoc, blurExtra);
@@ -892,7 +900,10 @@ export default function ScreenshotTunnel({
         }
       }
       if (hit >= 0 && pillRef.current) {
-        pillRef.current.style.left = `${clamp(e.clientX, 118, window.innerWidth - 118)}px`;
+        const pillW = pillRef.current.offsetWidth;
+        const halfPill = Math.max(pillW > 40 ? pillW * 0.5 : 172, 130) + 14;
+        const vpW = document.documentElement.clientWidth || window.innerWidth;
+        pillRef.current.style.left = `${clamp(e.clientX, halfPill, vpW - halfPill)}px`;
         pillRef.current.style.top = `${Math.max(e.clientY - 12, 72)}px`;
       }
     };
